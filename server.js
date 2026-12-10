@@ -1,0 +1,292 @@
+// Vietnam Trip App — Express + Postgres backend
+// 越南旅行 App 后端：email + 密码注册登录，注册的人自动成为成员，第一个注册的是管理员
+const express = require('express');
+const path = require('path');
+const crypto = require('crypto');
+const seed = require('./seed');
+
+const PORT = process.env.PORT || 3000;
+const KINDS = ['itinerary', 'expense', 'place', 'checklist'];
+
+// ---------- database ----------
+let pool;
+if (process.env.DATABASE_URL) {
+  const { Pool } = require('pg');
+  pool = new Pool({
+    connectionString: process.env.DATABASE_URL,
+    ssl: process.env.DATABASE_URL.includes('localhost') ? false : { rejectUnauthorized: false },
+  });
+} else {
+  // Local dev / tests: in-memory Postgres
+  const { newDb } = require('pg-mem');
+  const { Pool } = newDb().adapters.createPg();
+  pool = new Pool();
+  console.log('⚠️  No DATABASE_URL — using in-memory database');
+}
+const q = (text, params) => pool.query(text, params);
+
+async function initDb() {
+  await q(`CREATE TABLE IF NOT EXISTS items (
+    id SERIAL PRIMARY KEY,
+    kind TEXT NOT NULL,
+    data JSONB NOT NULL,
+    updated_by TEXT,
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+  )`);
+  await q(`CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value JSONB NOT NULL)`);
+  await q(`CREATE TABLE IF NOT EXISTS meta (id INT PRIMARY KEY, rev INT NOT NULL)`);
+  await q(`CREATE TABLE IF NOT EXISTS users (
+    id SERIAL PRIMARY KEY,
+    name TEXT NOT NULL,
+    email TEXT NOT NULL UNIQUE,
+    pass_hash TEXT NOT NULL,
+    admin BOOLEAN NOT NULL DEFAULT FALSE,
+    must_change BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMPTZ DEFAULT NOW()
+  )`);
+  await q(`CREATE TABLE IF NOT EXISTS sessions (
+    token TEXT PRIMARY KEY,
+    user_id INT NOT NULL,
+    created_at TIMESTAMPTZ DEFAULT NOW()
+  )`);
+  const { rows } = await q('SELECT rev FROM meta WHERE id = 1');
+  if (rows.length === 0) {
+    await q('INSERT INTO meta (id, rev) VALUES (1, 1)');
+    for (const [key, value] of Object.entries(seed.settings)) {
+      await q('INSERT INTO settings (key, value) VALUES ($1, $2)', [key, JSON.stringify(value)]);
+    }
+    for (const item of seed.items) {
+      await q('INSERT INTO items (kind, data, updated_by) VALUES ($1, $2, $3)', [item.kind, JSON.stringify(item.data), 'seed']);
+    }
+    console.log(`🌱 Seeded ${seed.items.length} items`);
+  }
+}
+const bump = () => q('UPDATE meta SET rev = rev + 1 WHERE id = 1');
+const getRev = async () => (await q('SELECT rev FROM meta WHERE id = 1')).rows[0].rev;
+const getSetting = async (key, d) => {
+  const r = (await q('SELECT value FROM settings WHERE key = $1', [key])).rows[0];
+  return r ? r.value : d;
+};
+
+// ---------- passwords & sessions ----------
+// scrypt (built into Node) — passwords are never stored in plain text
+function hashPassword(pw) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const hash = crypto.scryptSync(pw, salt, 64).toString('hex');
+  return `${salt}:${hash}`;
+}
+function checkPassword(pw, stored) {
+  const [salt, hash] = String(stored).split(':');
+  if (!salt || !hash) return false;
+  const test = crypto.scryptSync(pw, salt, 64);
+  const real = Buffer.from(hash, 'hex');
+  return real.length === test.length && crypto.timingSafeEqual(real, test);
+}
+async function newSession(userId) {
+  const token = crypto.randomBytes(32).toString('hex');
+  await q('INSERT INTO sessions (token, user_id) VALUES ($1, $2)', [token, userId]);
+  return token;
+}
+const tempPassword = () => `trip-${crypto.randomInt(100000, 999999)}`;
+const memberId = (u) => `u${u.id}`;
+
+// simple brute-force guard for login: 8 wrong tries per email → wait 10 minutes
+const fails = new Map();
+const isLocked = (email) => { const f = fails.get(email); return f && f.count >= 8 && Date.now() < f.until; };
+const addFail = (email) => {
+  const f = fails.get(email) || { count: 0, until: 0 };
+  if (Date.now() > f.until) f.count = 0;
+  f.count++; f.until = Date.now() + 10 * 60 * 1000;
+  fails.set(email, f);
+};
+
+// ---------- app ----------
+const app = express();
+app.use(express.json({ limit: '200kb' }));
+
+// Health check — Render uses this
+app.get('/healthz', (_req, res) => res.send('ok'));
+
+const clean = (s, max = 500) => String(s ?? '').trim().slice(0, max);
+const normEmail = (e) => clean(e, 120).toLowerCase();
+const validEmail = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
+function validate(kind, data) {
+  if (!KINDS.includes(kind)) throw new Error('bad kind');
+  if (typeof data !== 'object' || data === null || Array.isArray(data)) throw new Error('bad data');
+  if (JSON.stringify(data).length > 20000) throw new Error('too large');
+  return data;
+}
+const wrap = (fn) => (req, res, next) => fn(req, res, next).catch((e) => {
+  console.error(e);
+  res.status(400).json({ error: e.message });
+});
+const fail = (res, status, error) => res.status(status).json({ error });
+
+// ----- auth (no login needed) -----
+app.post('/api/auth/register', wrap(async (req, res) => {
+  const name = clean(req.body.name, 40);
+  const email = normEmail(req.body.email);
+  const password = String(req.body.password || '');
+  if (!name) return fail(res, 400, 'name_required');
+  if (!validEmail(email)) return fail(res, 400, 'bad_email');
+  if (password.length < 6) return fail(res, 400, 'password_short');
+  if ((await q('SELECT id FROM users WHERE email = $1', [email])).rows.length) return fail(res, 409, 'email_taken');
+  const count = Number((await q('SELECT COUNT(*) AS n FROM users')).rows[0].n);
+  const max = Number(await getSetting('maxMembers', 5));
+  if (count >= max) return fail(res, 403, 'trip_full');
+  const admin = count === 0; // first person to register = admin
+  const { rows } = await q(
+    'INSERT INTO users (name, email, pass_hash, admin) VALUES ($1, $2, $3, $4) RETURNING id',
+    [name, email, hashPassword(password), admin]
+  );
+  await bump();
+  res.json({ token: await newSession(rows[0].id) });
+}));
+
+app.post('/api/auth/login', wrap(async (req, res) => {
+  const email = normEmail(req.body.email);
+  if (isLocked(email)) return fail(res, 429, 'too_many_tries');
+  const u = (await q('SELECT * FROM users WHERE email = $1', [email])).rows[0];
+  if (!u || !checkPassword(String(req.body.password || ''), u.pass_hash)) { addFail(email); return fail(res, 401, 'bad_login'); }
+  fails.delete(email);
+  res.json({ token: await newSession(u.id) });
+}));
+
+// ----- everything below needs a session -----
+app.use('/api', wrap(async (req, res, next) => {
+  const token = (req.get('authorization') || '').replace(/^Bearer\s+/i, '').trim();
+  const u = token && (await q(
+    'SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = $1', [token]
+  )).rows[0];
+  if (!u) return fail(res, 401, 'not_logged_in');
+  req.me = u;
+  req.token = token;
+  next();
+}));
+const adminOnly = (req, res, next) => (req.me.admin ? next() : fail(res, 403, 'admin_only'));
+
+app.post('/api/auth/logout', wrap(async (req, res) => {
+  await q('DELETE FROM sessions WHERE token = $1', [req.token]);
+  res.json({ ok: true });
+}));
+
+app.put('/api/me', wrap(async (req, res) => {
+  const name = clean(req.body.name, 40);
+  if (!name) return fail(res, 400, 'name_required');
+  await q('UPDATE users SET name = $1 WHERE id = $2', [name, req.me.id]);
+  await bump();
+  res.json({ ok: true });
+}));
+
+app.put('/api/me/password', wrap(async (req, res) => {
+  const pw = String(req.body.newPassword || '');
+  if (pw.length < 6) return fail(res, 400, 'password_short');
+  // after an admin reset (must_change) the old password isn't needed
+  if (!req.me.must_change && !checkPassword(String(req.body.currentPassword || ''), req.me.pass_hash)) {
+    return fail(res, 401, 'bad_password');
+  }
+  await q('UPDATE users SET pass_hash = $1, must_change = FALSE WHERE id = $2', [hashPassword(pw), req.me.id]);
+  // log out other devices, keep this one
+  await q('DELETE FROM sessions WHERE user_id = $1 AND token <> $2', [req.me.id, req.token]);
+  res.json({ ok: true });
+}));
+
+// ----- admin: reset a password / remove someone -----
+app.post('/api/admin/users/:id/reset', adminOnly, wrap(async (req, res) => {
+  const id = Number(String(req.params.id).replace(/^u/, ''));
+  const temp = tempPassword();
+  const r = await q('UPDATE users SET pass_hash = $1, must_change = TRUE WHERE id = $2', [hashPassword(temp), id]);
+  if (!r.rowCount) return fail(res, 404, 'not_found');
+  await q('DELETE FROM sessions WHERE user_id = $1', [id]);
+  res.json({ tempPassword: temp });
+}));
+
+app.delete('/api/admin/users/:id', adminOnly, wrap(async (req, res) => {
+  const id = Number(String(req.params.id).replace(/^u/, ''));
+  if (id === req.me.id) return fail(res, 400, 'cannot_delete_self');
+  await q('DELETE FROM sessions WHERE user_id = $1', [id]);
+  await q('DELETE FROM users WHERE id = $1', [id]);
+  await bump();
+  res.json({ ok: true });
+}));
+
+// ----- admin: export everything (backup before the free database expires) -----
+app.get('/api/admin/export', adminOnly, wrap(async (_req, res) => {
+  const items = (await q('SELECT id, kind, data, updated_by, created_at, updated_at FROM items ORDER BY id')).rows;
+  const settings = {};
+  for (const r of (await q('SELECT key, value FROM settings')).rows) settings[r.key] = r.value;
+  const members = (await q('SELECT id, name, email, admin, created_at FROM users ORDER BY id')).rows
+    .map((u) => ({ id: memberId(u), name: u.name, email: u.email, admin: u.admin, joined: u.created_at }));
+  res.json({ exportedAt: new Date().toISOString(), settings, members, items });
+}));
+
+// ----- trip data -----
+app.get('/api/rev', wrap(async (_req, res) => res.json({ rev: await getRev() })));
+
+app.get('/api/state', wrap(async (req, res) => {
+  const items = (await q('SELECT id, kind, data, updated_by, updated_at FROM items ORDER BY id')).rows;
+  const settings = {};
+  for (const r of (await q('SELECT key, value FROM settings')).rows) settings[r.key] = r.value;
+  const users = (await q('SELECT id, name, email, admin FROM users ORDER BY id')).rows;
+  // everyone sees names; only the admin sees emails
+  settings.members = users.map((u) => ({
+    id: memberId(u), name: u.name, admin: u.admin, ...(req.me.admin ? { email: u.email } : {}),
+  }));
+  res.json({
+    rev: await getRev(), items, settings,
+    me: { id: memberId(req.me), name: req.me.name, email: req.me.email, admin: req.me.admin, mustChange: req.me.must_change },
+  });
+}));
+
+app.post('/api/items', wrap(async (req, res) => {
+  const data = validate(req.body.kind, req.body.data);
+  const { rows } = await q(
+    'INSERT INTO items (kind, data, updated_by) VALUES ($1, $2, $3) RETURNING id',
+    [req.body.kind, JSON.stringify(data), req.me.name]
+  );
+  await bump();
+  res.json({ id: rows[0].id });
+}));
+
+app.put('/api/items/:id', wrap(async (req, res) => {
+  const existing = (await q('SELECT kind FROM items WHERE id = $1', [Number(req.params.id)])).rows[0];
+  if (!existing) return fail(res, 404, 'not_found');
+  const data = validate(existing.kind, req.body.data);
+  await q('UPDATE items SET data = $1, updated_by = $2, updated_at = NOW() WHERE id = $3',
+    [JSON.stringify(data), req.me.name, Number(req.params.id)]);
+  await bump();
+  res.json({ ok: true });
+}));
+
+app.delete('/api/items/:id', wrap(async (req, res) => {
+  await q('DELETE FROM items WHERE id = $1', [Number(req.params.id)]);
+  await bump();
+  res.json({ ok: true });
+}));
+
+app.put('/api/settings/:key', wrap(async (req, res) => {
+  const key = req.params.key;
+  if (!['rate', 'tripName', 'maxMembers'].includes(key)) throw new Error('bad key');
+  if (key === 'maxMembers' && !req.me.admin) return fail(res, 403, 'admin_only');
+  const value = req.body.value;
+  if (JSON.stringify(value ?? null).length > 2000) throw new Error('too large');
+  await q('DELETE FROM settings WHERE key = $1', [key]);
+  await q('INSERT INTO settings (key, value) VALUES ($1, $2)', [key, JSON.stringify(value)]);
+  await bump();
+  res.json({ ok: true });
+}));
+
+// Static PWA files
+app.use(express.static(path.join(__dirname, 'public'), {
+  setHeaders: (res, file) => {
+    if (file.endsWith('sw.js') || file.endsWith('.html')) res.setHeader('Cache-Control', 'no-cache');
+  },
+}));
+app.get(/^\/(?!api\/).*/, (_req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
+
+initDb()
+  .then(() => app.listen(PORT, () => console.log(`🇻🇳 Trip app on http://localhost:${PORT}`)))
+  .catch((e) => { console.error('DB init failed', e); process.exit(1); });
+
+module.exports = app;

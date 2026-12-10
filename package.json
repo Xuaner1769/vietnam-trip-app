@@ -1,0 +1,21 @@
+{
+  "name": "vietnam-trip-app",
+  "version": "1.0.0",
+  "description": "Vietnam trip PWA for 5 friends — itinerary, split bills, places, checklist",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "license": "ISC",
+  "dependencies": {
+    "express": "^5.3.0",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "pg-mem": "^3.0.14"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
