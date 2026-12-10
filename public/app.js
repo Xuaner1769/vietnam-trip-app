@@ -325,13 +325,13 @@
   }
 
   const memberOpts = () => members().map((m) => ({ value: m.id, label: m.name }));
-  const cityOpts = () => ['Hanoi', 'Phu Quoc', 'Other'].map((c) => ({ value: c, label: c }));
+  const cityOpts = () => ['HCMC', 'Phu Quoc', 'Other'].map((c) => ({ value: c, label: c }));
   const catMeta = { food: '🍜', sight: '📍', trip: '🚌', shop: '🛍️', other: '⭐' };
 
   // ---------- views ----------
   function viewPlan() {
     const list = items('itinerary').slice().sort((a, b) =>
-      (a.data.date + (a.data.time || '00:00')).localeCompare(b.data.date + (b.data.time || '00:00')) || a.id - b.id);
+      (a.data.date + (a.data.time || a.data.sortTime || '00:00')).localeCompare(b.data.date + (b.data.time || b.data.sortTime || '00:00')) || a.id - b.id);
     if (!list.length) return `<div class="empty">✈️<br>${t('newPlan')}</div>`;
     const days = [];
     for (const it of list) {
@@ -366,10 +366,10 @@
         { name: 'title', label: t('title'), required: true },
         { name: 'date', label: t('date'), type: 'date', default: d.date || lastPlanDate() },
         { name: 'time', label: t('time'), type: 'time' },
-        { name: 'city', label: t('city'), placeholder: 'Hanoi / Phu Quoc' },
+        { name: 'city', label: t('city'), placeholder: 'HCMC / Phu Quoc' },
         { name: 'note', label: t('note'), type: 'textarea', placeholder: 'Flight VJ123, booking no., address…' },
       ],
-      onSave: (v) => { if (!v.title || !v.date) return false; mutate(() => (it ? API.update(it.id, v) : API.add('itinerary', v))); },
+      onSave: (v) => { if (!v.title || !v.date) return false; mutate(() => (it ? API.update(it.id, { ...d, ...v }) : API.add('itinerary', v))); },
       onDelete: it && (() => mutate(() => API.remove(it.id))),
     });
   }
