@@ -488,10 +488,10 @@
       values: d,
       fields: [
         { name: 'name', label: t('name'), required: true },
-        { name: 'city', label: t('city'), type: 'select', default: placeFilter !== 'all' ? placeFilter : 'Hanoi', options: cityOpts() },
+        { name: 'city', label: t('city'), type: 'select', default: placeFilter !== 'all' ? placeFilter : 'HCMC', options: cityOpts() },
         { name: 'category', label: t('category'), type: 'select', default: 'food', options: Object.keys(catMeta).map((k) => ({ value: k, label: catMeta[k] + ' ' + t(k) })) },
         { name: 'note', label: t('note'), type: 'textarea' },
-        { name: 'query', label: t('mapQuery'), placeholder: 'e.g. Bun Cha Huong Lien Hanoi' },
+        { name: 'query', label: t('mapQuery'), placeholder: 'e.g. Banh Mi Huynh Hoa Ho Chi Minh' },
       ],
       onSave: (v) => { if (!v.name) return false; mutate(() => (p ? API.update(p.id, { ...d, ...v }) : API.add('place', { ...v, visited: false }))); },
       onDelete: p && (() => mutate(() => API.remove(p.id))),
