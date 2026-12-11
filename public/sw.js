@@ -1,6 +1,6 @@
 // Service worker: cache the app shell so it opens instantly / offline.
 // API calls always go to the network (the app keeps its own data cache).
-const CACHE = 'trip-shell-v1';
+const CACHE = 'trip-shell-v2';
 const SHELL = ['/', '/index.html', '/style.css', '/app.js', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/apple-touch-icon.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL))); self.skipWaiting(); });
 self.addEventListener('activate', (e) => {

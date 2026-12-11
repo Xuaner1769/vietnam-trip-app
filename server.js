@@ -6,7 +6,8 @@ const crypto = require('crypto');
 const seed = require('./seed');
 
 const PORT = process.env.PORT || 3000;
-const KINDS = ['itinerary', 'expense', 'place', 'checklist'];
+const KINDS = ['itinerary', 'expense', 'place', 'checklist', 'payment'];
+const DEV = !process.env.DATABASE_URL; // local testing: in-memory DB + quick login as test members
 
 // ---------- database ----------
 let pool;
@@ -45,6 +46,12 @@ async function initDb() {
     must_change BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMPTZ DEFAULT NOW()
   )`);
+  await q(`CREATE TABLE IF NOT EXISTS photos (
+    id SERIAL PRIMARY KEY,
+    data TEXT NOT NULL,
+    created_by INT,
+    created_at TIMESTAMPTZ DEFAULT NOW()
+  )`);
   await q(`CREATE TABLE IF NOT EXISTS sessions (
     token TEXT PRIMARY KEY,
     user_id INT NOT NULL,
@@ -60,6 +67,15 @@ async function initDb() {
       await q('INSERT INTO items (kind, data, updated_by) VALUES ($1, $2, $3)', [item.kind, JSON.stringify(item.data), 'seed']);
     }
     console.log(`🌱 Seeded ${seed.items.length} items`);
+    if (DEV) {
+      // 本地测试：预设 5 个测试成员，不用每次注册（正式上线时不会有）
+      const names = ['Xuan Er', '朋友A', '朋友B', '朋友C', '朋友D'];
+      for (let i = 0; i < names.length; i++) {
+        await q('INSERT INTO users (name, email, pass_hash, admin) VALUES ($1, $2, $3, $4)',
+          [names[i], `test${i + 1}@test.local`, hashPassword('test123'), i === 0]);
+      }
+      console.log('🧪 Test members: test1..5@test.local / test123');
+    }
   }
 }
 const bump = () => q('UPDATE meta SET rev = rev + 1 WHERE id = 1');
@@ -103,7 +119,7 @@ const addFail = (email) => {
 
 // ---------- app ----------
 const app = express();
-app.use(express.json({ limit: '200kb' }));
+app.use(express.json({ limit: '3mb' }));
 
 // Health check — Render uses this
 app.get('/healthz', (_req, res) => res.send('ok'));
@@ -122,6 +138,29 @@ const wrap = (fn) => (req, res, next) => fn(req, res, next).catch((e) => {
   res.status(400).json({ error: e.message });
 });
 const fail = (res, status, error) => res.status(status).json({ error });
+
+// 私人开销：只有自己看得到、改得到
+const isPrivateOther = (data, me) => data && data.private && data.owner !== memberId(me);
+const visibleItems = (rows, me) => rows.filter((r) => !isPrivateOther(r.data, me));
+
+// one write at a time for read-modify-write updates (claims / payments)
+let lock = Promise.resolve();
+const serial = (fn) => { const p = lock.then(fn, fn); lock = p.catch(() => {}); return p; };
+
+// 还钱规则：收钱的人记录 = 直接确认；还钱的人记录 = 等收钱的人确认
+function checkPayment(data, me, prev) {
+  const mine = memberId(me);
+  if (!(Number(data.amount) > 0) || !data.from || !data.to || data.from === data.to) throw new Error('bad payment');
+  if (!prev) {
+    if (mine !== data.from && mine !== data.to) throw new Error('not_your_payment');
+    data.status = mine === data.to ? 'confirmed' : 'pending';
+    data.createdBy = mine;
+    return data;
+  }
+  // only the receiver can confirm; nobody can change amount/people after
+  if (data.status !== prev.status && !(mine === prev.to && data.status === 'confirmed')) throw new Error('only_receiver_confirms');
+  return { ...prev, status: data.status };
+}
 
 // ----- auth (no login needed) -----
 app.post('/api/auth/register', wrap(async (req, res) => {
@@ -152,6 +191,19 @@ app.post('/api/auth/login', wrap(async (req, res) => {
   fails.delete(email);
   res.json({ token: await newSession(u.id) });
 }));
+
+// ----- local testing only: switch between test members without a password -----
+if (DEV) {
+  app.get('/api/dev/users', wrap(async (_req, res) => {
+    res.json({ users: (await q('SELECT id, name FROM users ORDER BY id')).rows.map((u) => ({ id: memberId(u), name: u.name })) });
+  }));
+  app.post('/api/dev/login', wrap(async (req, res) => {
+    const id = Number(String(req.body.id || '').replace(/^u/, ''));
+    const u = (await q('SELECT id FROM users WHERE id = $1', [id])).rows[0];
+    if (!u) return fail(res, 404, 'not_found');
+    res.json({ token: await newSession(u.id) });
+  }));
+}
 
 // ----- everything below needs a session -----
 app.use('/api', wrap(async (req, res, next) => {
@@ -218,14 +270,14 @@ app.get('/api/admin/export', adminOnly, wrap(async (_req, res) => {
   for (const r of (await q('SELECT key, value FROM settings')).rows) settings[r.key] = r.value;
   const members = (await q('SELECT id, name, email, admin, created_at FROM users ORDER BY id')).rows
     .map((u) => ({ id: memberId(u), name: u.name, email: u.email, admin: u.admin, joined: u.created_at }));
-  res.json({ exportedAt: new Date().toISOString(), settings, members, items });
+  res.json({ exportedAt: new Date().toISOString(), settings, members, items: visibleItems(items, _req.me) });
 }));
 
 // ----- trip data -----
 app.get('/api/rev', wrap(async (_req, res) => res.json({ rev: await getRev() })));
 
 app.get('/api/state', wrap(async (req, res) => {
-  const items = (await q('SELECT id, kind, data, updated_by, updated_at FROM items ORDER BY id')).rows;
+  const items = visibleItems((await q('SELECT id, kind, data, updated_by, updated_at FROM items ORDER BY id')).rows, req.me);
   const settings = {};
   for (const r of (await q('SELECT key, value FROM settings')).rows) settings[r.key] = r.value;
   const users = (await q('SELECT id, name, email, admin FROM users ORDER BY id')).rows;
@@ -236,11 +288,14 @@ app.get('/api/state', wrap(async (req, res) => {
   res.json({
     rev: await getRev(), items, settings,
     me: { id: memberId(req.me), name: req.me.name, email: req.me.email, admin: req.me.admin, mustChange: req.me.must_change },
+    dev: DEV,
   });
 }));
 
 app.post('/api/items', wrap(async (req, res) => {
-  const data = validate(req.body.kind, req.body.data);
+  let data = validate(req.body.kind, req.body.data);
+  if (data.private) data.owner = memberId(req.me);
+  if (req.body.kind === 'payment') data = checkPayment(data, req.me, null);
   const { rows } = await q(
     'INSERT INTO items (kind, data, updated_by) VALUES ($1, $2, $3) RETURNING id',
     [req.body.kind, JSON.stringify(data), req.me.name]
@@ -249,17 +304,64 @@ app.post('/api/items', wrap(async (req, res) => {
   res.json({ id: rows[0].id });
 }));
 
-app.put('/api/items/:id', wrap(async (req, res) => {
-  const existing = (await q('SELECT kind FROM items WHERE id = $1', [Number(req.params.id)])).rows[0];
-  if (!existing) return fail(res, 404, 'not_found');
-  const data = validate(existing.kind, req.body.data);
+app.put('/api/items/:id', wrap(async (req, res) => serial(async () => {
+  const existing = (await q('SELECT kind, data FROM items WHERE id = $1', [Number(req.params.id)])).rows[0];
+  if (!existing || isPrivateOther(existing.data, req.me)) return fail(res, 404, 'not_found');
+  let data = validate(existing.kind, req.body.data);
+  if (existing.data.private || data.private) data = { ...data, private: !!data.private, owner: existing.data.owner || memberId(req.me) };
+  if (existing.kind === 'payment') data = checkPayment(data, req.me, existing.data);
+  if (existing.kind === 'expense' && existing.data.claims) data.claims = existing.data.claims; // claims only change via /claim
+  if (existing.kind === 'expense' && existing.data.shared) data.shared = existing.data.shared;
   await q('UPDATE items SET data = $1, updated_by = $2, updated_at = NOW() WHERE id = $3',
     [JSON.stringify(data), req.me.name, Number(req.params.id)]);
   await bump();
   res.json({ ok: true });
+})));
+
+// 各点各的：自己认领「我吃的」，或加一项共享的菜。只改自己那一份，不会盖掉别人的。
+app.post('/api/items/:id/claim', wrap(async (req, res) => serial(async () => {
+  const id = Number(req.params.id);
+  const row = (await q('SELECT kind, data FROM items WHERE id = $1', [id])).rows[0];
+  if (!row || row.kind !== 'expense' || isPrivateOther(row.data, req.me)) return fail(res, 404, 'not_found');
+  const data = row.data;
+  const mine = memberId(req.me);
+  if (!(data.splitAmong || []).includes(mine)) return fail(res, 403, 'not_in_bill');
+  const amt = Number(req.body.amount);
+  const expr = clean(req.body.expr, 200);
+  if (req.body.remove === 'claim') { data.claims = { ...(data.claims || {}) }; delete data.claims[mine]; }
+  else if (req.body.remove) { data.shared = (data.shared || []).filter((x) => x.id !== req.body.remove); }
+  else {
+    if (!(amt >= 0) || amt > 1e12) throw new Error('bad amount');
+    if (req.body.shared) {
+      data.shared = [...(data.shared || []), { id: crypto.randomBytes(4).toString('hex'), amount: amt, expr, by: mine }];
+    } else {
+      data.claims = { ...(data.claims || {}), [mine]: { amount: amt, expr } };
+    }
+  }
+  await q('UPDATE items SET data = $1, updated_by = $2, updated_at = NOW() WHERE id = $3', [JSON.stringify(data), req.me.name, id]);
+  await bump();
+  res.json({ ok: true });
+})));
+
+// 单据照片：手机先压缩成 JPEG 再上传
+app.post('/api/photos', wrap(async (req, res) => {
+  const d = String(req.body.data || '');
+  if (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(d) || d.length > 2_500_000) return fail(res, 400, 'bad_photo');
+  const { rows } = await q('INSERT INTO photos (data, created_by) VALUES ($1, $2) RETURNING id', [d, req.me.id]);
+  res.json({ id: rows[0].id });
+}));
+app.get('/api/photos/:id', wrap(async (req, res) => {
+  const r = (await q('SELECT data FROM photos WHERE id = $1', [Number(req.params.id)])).rows[0];
+  if (!r) return fail(res, 404, 'not_found');
+  const m = r.data.match(/^data:(image\/\w+);base64,(.*)$/);
+  res.set('Content-Type', m[1]).set('Cache-Control', 'private, max-age=31536000').send(Buffer.from(m[2], 'base64'));
 }));
 
 app.delete('/api/items/:id', wrap(async (req, res) => {
+  const row = (await q('SELECT kind, data FROM items WHERE id = $1', [Number(req.params.id)])).rows[0];
+  if (row && isPrivateOther(row.data, req.me)) return fail(res, 404, 'not_found');
+  // a confirmed payment can only be undone by the receiver
+  if (row && row.kind === 'payment' && row.data.status === 'confirmed' && row.data.to !== memberId(req.me)) return fail(res, 403, 'only_receiver_confirms');
   await q('DELETE FROM items WHERE id = $1', [Number(req.params.id)]);
   await bump();
   res.json({ ok: true });

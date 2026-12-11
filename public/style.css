@@ -135,3 +135,49 @@ main { padding: 12px 14px calc(var(--tabbar) + var(--safe-b) + 90px); max-width:
 .err { color: var(--red); font-size: 14px; text-align: center; min-height: 20px; }
 .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--tabbar) + var(--safe-b) + 84px);
   background: #333; color: #fff; padding: 8px 16px; border-radius: 999px; font-size: 14px; z-index: 60; }
+
+/* ---------- money: segmented, banners, receipts ---------- */
+.seg { display: flex; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 3px; margin-bottom: 12px; }
+.seg button { flex: 1; border: 0; background: none; padding: 8px; border-radius: 9px; font-weight: 600; color: var(--muted); }
+.seg button.on { background: var(--red); color: #fff; }
+.seg.small { margin: 6px 0; }
+.seg.small button { padding: 6px; font-size: 14px; }
+.banner { width: 100%; border: 0; background: var(--gold); color: #3b2a00; font-weight: 700; padding: 12px; border-radius: var(--radius); margin-bottom: 12px; text-align: left; }
+.warnbox { background: #fff4d6; color: #7a5a00; border-radius: 10px; padding: 8px 10px; font-size: 13px; margin-bottom: 8px; }
+.settle.pend { background: var(--red-soft); border-radius: 10px; padding: 8px; flex-wrap: wrap; }
+.thumb { width: 44px; height: 44px; border-radius: 8px; object-fit: cover; background: var(--line); flex: 0 0 auto; display: block; }
+.receipt-big { width: 100%; max-height: 260px; object-fit: contain; background: #000; border-radius: 12px; margin-bottom: 8px; }
+.photo-bg { position: fixed; inset: 0; z-index: 80; background: #000; display: flex; align-items: center; justify-content: center; overflow: auto; touch-action: pinch-zoom; }
+.photo-bg img { max-width: 100%; max-height: 100%; }
+.photo-bg .close { position: fixed; top: calc(12px + env(safe-area-inset-top)); right: 12px; }
+.bar-row { display: flex; align-items: center; gap: 8px; padding: 5px 0; font-size: 14px; }
+.bar-row .bl { width: 96px; flex: 0 0 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bar-row .bar { flex: 1; height: 10px; background: var(--line); border-radius: 99px; overflow: hidden; }
+.bar-row .bar span { display: block; height: 100%; background: var(--red); border-radius: 99px; }
+.bar-row .bv { width: 84px; text-align: right; font-variant-numeric: tabular-nums; }
+.devbar { background: #e6f0ff; color: #1d3f7a; font-size: 13px; text-align: center; padding: 6px 10px; }
+.devbar select { font-size: 13px; padding: 2px 4px; border-radius: 6px; }
+
+/* ---------- claim screen: receipts on top, calculator below ---------- */
+.claim { position: fixed; inset: 0; z-index: 60; background: var(--bg); display: flex; flex-direction: column; }
+.claim-top { flex: 1; min-height: 0; display: flex; flex-direction: column; background: #111; color: #fff; padding-top: env(safe-area-inset-top); }
+.claim-bar { display: flex; align-items: center; gap: 10px; padding: 8px 12px; font-weight: 600; }
+.slides { flex: 1; min-height: 0; display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.slides::-webkit-scrollbar { display: none; }
+.slide { flex: 0 0 100%; scroll-snap-align: center; display: flex; flex-direction: column; min-height: 0; }
+.slide img { flex: 1; min-height: 0; width: 100%; object-fit: contain; }
+.slide .noreceipt { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 48px; text-align: center; }
+.slide .cap { padding: 6px 14px; font-size: 15px; }
+.slide .cap .sub { color: #bbb; }
+.dots { display: flex; justify-content: center; gap: 6px; padding: 6px; }
+.dots span { width: 7px; height: 7px; border-radius: 50%; background: #555; }
+.dots span.on { background: #fff; }
+.calc { padding: 8px 12px calc(10px + env(safe-area-inset-bottom)); max-width: 640px; width: 100%; margin: 0 auto; box-sizing: border-box; }
+.disp { text-align: right; padding: 2px 4px; }
+.disp .ex { font-size: 16px; color: var(--muted); min-height: 22px; word-break: break-all; }
+.disp .res { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.keys { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 6px 0 8px; }
+.keys button { border: 1px solid var(--line); background: var(--card); border-radius: 10px; padding: 11px 0; font-size: 20px; font-weight: 600; }
+.keys button.op { background: var(--red-soft); color: var(--red); }
+.keys button:active { transform: scale(.96); }
+.checks label { white-space: nowrap; }

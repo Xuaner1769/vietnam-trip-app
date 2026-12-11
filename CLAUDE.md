@@ -2,7 +2,7 @@
 
 ## What this is
 A PWA (web app added to iPhone home screen) for **5 friends' Vietnam trip, 16–25 Dec 2026**
-(KL → Hanoi 17th → Phu Quoc 19th → Hanoi 22nd → fly home 24th; 25th still TBD — ask owner).
+(KL → Ho Chi Minh City 17th → Phu Quoc 19th → HCMC 22nd → fly home 24th). Itinerary + places come from the group Google Sheet "Vietnam Trip.xlsx" (tab Flow v2).
 Owner / admin: Xuan Er (GitHub Xuaner1769). All 5 use **iPhone** → PWA chosen over native app
 (no Mac / Apple Developer account; free Xcode installs expire after 7 days).
 
@@ -11,15 +11,16 @@ Owner prefers: explanations in **Chinese (中文) with English terms**, tables, 
 
 ## Stack
 - `server.js` — Node + Express 5, Postgres (`pg`). No `DATABASE_URL` → in-memory `pg-mem` for local dev.
-- `seed.js` — starter itinerary (16–24 Dec), 16 suggested places (Hanoi / Phu Quoc), packing checklist. Inserted only when DB is empty.
+- `seed.js` — itinerary (16–24 Dec, HCMC + Phu Quoc), 83 places, packing checklist. Inserted only when DB is empty. Untimed itinerary rows carry `sortTime` to keep sheet order.
 - `public/` — vanilla JS PWA, no build step: `index.html`, `app.js`, `style.css`, `sw.js`, `manifest.webmanifest`, `icons/`.
 - Run locally: `npm install` then `npm start` → http://localhost:3000
+- Local (no `DATABASE_URL`) = test mode: 5 test members are seeded and the app auto-logs in; a 🧪 bar switches member (`/api/dev/*`, only when no DATABASE_URL).
 
 ## Features (done + tested)
 | Tab | What |
 |---|---|
 | 🗓️ Plan 行程 | day-by-day itinerary, add/edit/delete |
-| 💰 Money 分账 | expenses in VND or MYR, paidBy + splitAmong (equal split), auto "who pays whom" (greedy settle-up), rate setting (default 1 MYR = 6430 VND) |
+| 💰 Money 分账 | expenses in VND/MYR with category + receipt photo; split equal or "各点各的" claim mode (each person claims own amount via split-screen calculator; shared dishes split equally; tax/service scaled proportionally); 今晚结算 with VND+MYR; payments: receiver's "收到了" = confirmed, payer's "我还了" = pending until receiver confirms; 🙋 我的花费 (my share by day/category) + private expenses only owner can see (filtered server-side) |
 | 📍 Places 地点 | city filter, Google Maps link, "visited" toggle |
 | ✅ Checklist 清单 | per-person ticks for "everyone" items, or assigned to one person |
 | ⚙️ Settings | my name, trip name, rate, language 中/EN, change password, log out |
@@ -55,11 +56,5 @@ Owner wants: push to GitHub only after approving; batch small changes before pus
 A demo build (`window.DEMO = true`, data in localStorage, no server) is published as a Claude artifact
 "Vietnam Trip Preview". Built by inlining `public/` + seed into one HTML (`node scripts/build-preview.js` → `preview/index.html`, gitignored).
 
-## Open questions (proposed, owner has NOT confirmed — ask before building)
-Bill feature upgrade (~1 day):
-1. 📷 Receipt photo on each expense (compress on phone, store in DB). No AI/OCR for now.
-2. Split modes: equal (default) **or itemized** — add receipt lines, tick who had each line; shared lines split among ticked people.
-   - Q: spread service charge / tax proportionally?
-3. 💸 "✓ 已还" button on each settle-up line → records a payment; list of payments.
-   - Q: must the receiver confirm the payment?
-Also: add 25 Dec to itinerary once owner says what it is.
+## Open questions
+- Add 25 Dec to itinerary if needed. 16 Dec JB→KL row kept from old notes, not in sheet.
