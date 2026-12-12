@@ -653,43 +653,6 @@
       }).join('')}</div>`;
   }
 
-  // 填我的部分：看单据，自己算，填入（可以打 120000+30000）
-  function openFill(e) {
-    const d = e.data;
-    const mine = (d.claims || {})[session.me];
-    const bg = document.createElement('div');
-    bg.className = 'sheet-bg';
-    bg.innerHTML = `<div class="sheet">
-      <div class="row"><h2 class="grow" style="margin:0">${EXP_CAT[d.category] || '⭐'} ${esc(d.title)}</h2><button type="button" class="iconbtn dark" data-x="close">✕</button></div>
-      <div class="sub" style="margin:4px 0 10px">${d.paidBy === session.me ? t('youPaidIt') : t('hePaidIt', { n: esc(memberName(d.paidBy)) })} · ${t('billTotal')} <b>${fmtMoney(d.amount, d.currency)}</b> · ${esc(fmtDate(d.date))}</div>
-      ${(d.recheck || []).includes(session.me) ? `<div class="warnbox">🔁 ${t('redoNote', { n: esc(memberName(d.paidBy)) })}</div>` : ''}
-      ${d.receipt ? `<img class="receipt-big" data-photo="${d.receipt}" data-zoom="${d.receipt}" alt="">` : `<div class="empty">${t('noReceipt')}</div>`}
-      <div class="field"><label>${t('myAmount')}</label>
-        <input name="amt" inputmode="text" autocomplete="off" value="${esc(mine ? mine.expr || mine.amount : '')}" placeholder="120000+30000"></div>
-      <div class="fill-res" data-res></div>
-      <div class="actions">
-        <button type="button" class="btn ghost" data-x="none">${t('didntHave')}</button>
-        <button type="button" class="btn primary" data-x="ok">✓ ${t('fillIn')}</button>
-      </div></div>`;
-    document.body.appendChild(bg);
-    hydratePhotos(bg);
-    const close = () => bg.remove();
-    const $b = (q2) => bg.querySelector(q2);
-    const inp = $b('[name=amt]');
-    const val = () => { try { const v = calc(inp.value); return Number.isFinite(v) && v >= 0 ? Math.round(v * 100) / 100 : null; } catch { return null; } };
-    const show = () => { const v = val(); $b('[data-res]').textContent = inp.value.trim() ? (v == null ? '⚠️ ' + t('badNumber') : '= ' + fmtMoney(v, d.currency)) : ''; };
-    inp.oninput = show; show();
-    bg.addEventListener('click', (ev) => { if (ev.target === bg) close(); });
-    $b('[data-x=close]').onclick = close;
-    $b('[data-x=none]').onclick = () => { close(); mutate(() => API.claim(e.id, { amount: 0, expr: '0' })); };
-    $b('[data-x=ok]').onclick = () => {
-      const v = val();
-      if (v == null || !inp.value.trim()) return toast('⚠️ ' + t('badNumber'));
-      close(); mutate(() => API.claim(e.id, { amount: v, expr: inp.value.trim() }));
-    };
-    bg.querySelectorAll('[data-zoom]').forEach((x) => x.onclick = () => openPhoto(x.dataset.zoom));
-  }
-
   // 点格子：看跟这个人之间的每一张单
   function openPerson(o) {
     const L = ledgerWith(o);
@@ -951,7 +914,7 @@
       setTimeout(() => { del.dataset.armed = ''; del.textContent = '🗑 ' + t('del'); }, 3000);
     };
     const cl = $b('[data-x=claim]');
-    if (cl) cl.onclick = () => { close(); openFill(e); };
+    if (cl) cl.onclick = () => { close(); openClaim([e.id]); };
     bg.querySelectorAll('[data-zoom]').forEach((b) => b.onclick = () => openPhoto(b.dataset.zoom));
   }
 
@@ -1032,35 +995,32 @@
   const calcLoose = (s) => { let x = s; while (x && isNaN(calc(x))) x = x.slice(0, -1); return x ? calc(x) : 0; };
 
   // ---------- 认领画面：上面单据左右滑，下面计算机 ----------
-  function openClaim(ids) {
+  // 填我的部分：上面看单据（左右滑看下一张），下面计算机。系统不加服务费、不分差额，只记你填的数
+  function openClaim(ids, startId) {
     const list = (ids || needsMyClaim().map((e) => e.id)).map((id) => S.items.find((i) => i.id === id)).filter(Boolean);
     if (!list.length) { toast(t('nothingToClaim')); return; }
-    let idx = 0, expr = '', shared = false;
+    let idx = Math.max(0, list.findIndex((e) => e.id === startId));
+    const prev = (e) => { const c = (e.data.claims || {})[session.me]; return c ? String(c.expr || c.amount) : ''; };
+    let expr = prev(list[idx]);
     const bg = document.createElement('div');
     bg.className = 'claim';
-    const slide = (e) => {
-      const info = shareInfo(e);
-      const n = (e.data.splitAmong || []).length;
-      const done = n - info.pending.length;
-      return `<div class="slide">
+    const slide = (e) => `<div class="slide">
         ${e.data.receipt ? `<img data-photo="${e.data.receipt}" data-zoom="${e.data.receipt}" alt="">` : `<div class="noreceipt">${EXP_CAT[e.data.category] || '🧾'}<br><span class="sub">${t('noReceipt')}</span></div>`}
-        <div class="cap"><b>${esc(e.data.title)}</b> · ${fmtMoney(e.data.amount, e.data.currency)}<br>
-          <span class="sub">${esc(memberName(e.data.paidBy))} ${t('paid')} · ${t('claimed', { a: done, b: n })}${info.pending.length ? ' · ' + t('waitFor', { n: info.pending.map((id) => (id === session.me ? t('you') : memberName(id))).map(esc).join('、') }) : ''}</span></div>
+        <div class="cap"><b>${EXP_CAT[e.data.category] || '⭐'} ${esc(e.data.title)}</b> · ${t('billTotal')} ${fmtMoney(e.data.amount, e.data.currency)}<br>
+          <span class="sub">${e.data.paidBy === session.me ? t('youPaidIt') : t('hePaidIt', { n: esc(memberName(e.data.paidBy)) })}${(e.data.recheck || []).includes(session.me) ? ' · 🔁 ' + t('redoNote', { n: esc(memberName(e.data.paidBy)) }) : ''}</span></div>
       </div>`;
-    };
     const keys = ['7', '8', '9', '÷', '4', '5', '6', '×', '1', '2', '3', '−', '0', '000', '.', '+', '(', ')', '⌫', 'C'];
     bg.innerHTML = `
       <div class="claim-top">
-        <div class="claim-bar"><button class="iconbtn" data-x="close">✕</button><span class="grow" data-lbl="claimTitle"></span><span data-x="count"></span></div>
+        <div class="claim-bar"><button class="iconbtn" data-x="close">✕</button><span class="grow">✍️ ${t('claimMine')}</span><span data-x="count"></span></div>
         <div class="slides">${list.map(slide).join('')}</div>
         <div class="dots">${list.map((_, i) => `<span data-dot="${i}"></span>`).join('')}</div>
       </div>
       <div class="calc">
         <div class="disp"><div class="ex" data-x="ex">&nbsp;</div><div class="res" data-x="res">0</div></div>
-        <div class="seg small"><button data-mode="mine" class="on">🙋 <span data-lbl="mineDish"></span></button><button data-mode="shared">🍽️ <span data-lbl="sharedDish"></span></button></div>
         <div class="keys">${keys.map((k) => `<button data-k="${k}" class="${/[÷×−+]/.test(k) ? 'op' : ''}">${k}</button>`).join('')}</div>
         <div class="row" style="gap:8px">
-          <button class="btn ghost" data-x="zero" data-lbl="didntEat"></button>
+          <button class="btn ghost" data-x="zero">${t('didntHave')}</button>
           <button class="btn primary" data-x="fill">✓ ${t('fillIn')}</button>
         </div>
       </div>`;
@@ -1070,24 +1030,17 @@
     const cur = () => list[idx];
     const show = () => {
       bg.querySelector('[data-x=ex]').textContent = expr || ' ';
-      const v = calcLoose(expr);
-      bg.querySelector('[data-x=res]').textContent = '= ' + fmtMoney(v, cur().data.currency);
-      bg.querySelector('[data-x=count]').textContent = `${idx + 1}/${list.length}`;
+      bg.querySelector('[data-x=res]').textContent = '= ' + fmtMoney(calcLoose(expr), cur().data.currency);
+      bg.querySelector('[data-x=count]').textContent = list.length > 1 ? `${idx + 1}/${list.length}` : '';
       bg.querySelectorAll('[data-dot]').forEach((d) => d.classList.toggle('on', Number(d.dataset.dot) === idx));
-      bg.querySelectorAll('[data-lbl]').forEach((el) => { el.textContent = tw(el.dataset.lbl, cur()); });
-      bg.querySelector('[data-mode=shared]').firstChild.textContent = ((cur().data.category || 'food') === 'food' ? '🍽️ ' : '👥 ');
     };
     slides.addEventListener('scroll', () => {
       const i = Math.round(slides.scrollLeft / slides.clientWidth);
-      if (i !== idx && list[i]) { idx = i; show(); }
+      if (i !== idx && list[i]) { idx = i; expr = prev(cur()); show(); }
     }, { passive: true });
-    const goTo = (i) => { idx = i; slides.scrollTo({ left: i * slides.clientWidth, behavior: 'smooth' }); show(); };
+    const goTo = (i, smooth = true) => { idx = i; expr = prev(cur()); slides.scrollTo({ left: i * slides.clientWidth, behavior: smooth ? 'smooth' : 'auto' }); show(); };
     bg.querySelectorAll('[data-zoom]').forEach((b) => b.onclick = () => openPhoto(b.dataset.zoom));
     bg.querySelector('[data-x=close]').onclick = () => { bg.remove(); load({ quiet: true }); };
-    bg.querySelectorAll('[data-mode]').forEach((b) => b.onclick = () => {
-      shared = b.dataset.mode === 'shared';
-      bg.querySelectorAll('[data-mode]').forEach((x) => x.classList.toggle('on', x === b));
-    });
     bg.querySelectorAll('[data-k]').forEach((b) => b.onclick = () => {
       const k = b.dataset.k;
       if (k === 'C') expr = '';
@@ -1098,25 +1051,22 @@
     const submit = async (amount, ex) => {
       const e = cur();
       try {
-        await API.claim(e.id, { amount, expr: ex, shared });
-        toast(shared ? tw('sharedAdded', e) : t('saved'));
-        expr = '';
-        if (!shared) {
-          list.splice(idx, 1);
-          if (!list.length) { bg.remove(); toast(t('allClaimed')); load({ quiet: true }); return; }
-          slides.children[idx].remove();
-          bg.querySelector('.dots').lastElementChild.remove();
-          goTo(Math.min(idx, list.length - 1));
-        }
-        show();
+        await API.claim(e.id, { amount, expr: ex });
+        toast(t('saved'));
+        list.splice(idx, 1);
+        if (!list.length) { bg.remove(); load({ quiet: true }); return; }
+        slides.children[idx].remove();
+        bg.querySelector('.dots').lastElementChild.remove();
+        goTo(Math.min(idx, list.length - 1), false);
       } catch (err) { toast('⚠️ ' + (err.reason ? t(err.reason) : t('failed'))); }
     };
     bg.querySelector('[data-x=fill]').onclick = () => {
-      const v = calc(expr);
-      if (!expr || isNaN(v) || v < 0) { toast('⚠️ ' + t('enterAmount')); return; }
+      let v; try { v = calc(expr); } catch { v = NaN; }
+      if (!expr || !Number.isFinite(v) || v < 0) { toast('⚠️ ' + t('badNumber')); return; }
       submit(Math.round(v * 100) / 100, expr);
     };
-    bg.querySelector('[data-x=zero]').onclick = () => { shared = false; bg.querySelector('[data-mode=mine]').click(); submit(0, '0'); };
+    bg.querySelector('[data-x=zero]').onclick = () => submit(0, '0');
+    requestAnimationFrame(() => slides.scrollTo({ left: idx * slides.clientWidth }));
     show();
   }
 
@@ -1421,7 +1371,7 @@
     if (sa) sa.onclick = () => { showAllSettle = !showAllSettle; render(); };
     const ca = $('[data-claim-all]');
     if (ca) ca.onclick = () => openClaim();
-    app.querySelectorAll('[data-fill]').forEach((el) => el.onclick = () => { const it = S.items.find((i) => i.id === Number(el.dataset.fill)); if (it) openFill(it); });
+    app.querySelectorAll('[data-fill]').forEach((el) => el.onclick = () => openClaim(null, Number(el.dataset.fill)));
     app.querySelectorAll('[data-left]').forEach((b) => b.onclick = () => { const [id, act] = b.dataset.left.split('|'); mutate(() => API.leftover(Number(id), act)); });
     app.querySelectorAll('[data-person]').forEach((el) => el.onclick = (ev) => { if (ev.target.closest('button')) return; openPerson(el.dataset.person); });
     app.querySelectorAll('[data-pay]').forEach((b) => b.onclick = () => { const [f, to, a] = b.dataset.pay.split('|'); recordPayment(f, to, a); });
