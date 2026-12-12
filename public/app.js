@@ -15,7 +15,7 @@
   // ---------- i18n ----------
   const I18N = {
     zh: {
-      netSum: '合计', youPaidIt: '你付的', hePaidIt: '他付的', heRepaid: '他还了你', iRepaid: '你还了他', saysPaidShort: '说已还你 {x}', givesYou: '要给你', youGive: '你要给他', even: '清了', nBills: '{n} 张单', noBillsYet: '还没有一起的单', howCalc: '怎么算的', signHint: '+ 是 {n} 欠你的，− 是你欠 {n} 的，加起来就是上面的数。',
+      netSum: '合计', youPaidIt: '你付的', hePaidIt: '{n} 付的', heRepaid: '{n} 还了你', iRepaid: '你还了 {n}', saysPaidShort: '说已还你 {x}', givesYou: '要还你', youGive: '你要还', waitAllFilled: '有单还没填完，填好才能还', even: '清了', nBills: '{n} 张单', noBillsYet: '还没有一起的单', howCalc: '怎么算的', signHint: '+ 是 {n} 欠你的，− 是你欠 {n} 的，加起来就是上面的数。',
       paidBack: '已还', mtSettle: '结算', mtBills: '账单', mtMine: '我的花费', iOweTotal: '我要还', owedMeTotal: '我要收', confirmBanner: '有 {n} 笔等你确认收款',
       needConfirm: '等你确认', saysPaid: '{n} 说已经还你了', youPay: '我要还给', youGet: '别人要还我', nothingToPay: '不用还任何人 🎉', nothingToGet: '没有人欠你',
       hideOthers: '收起别人的', daySum: '当天', tempShort: '(暂定)', step1: '花了什么', step2: '谁付 · 跟谁', step3: '怎么分', withWho: '跟谁一起（要分钱的人）',
@@ -54,7 +54,7 @@
       newPlan: '新增行程', newExpense: '记一笔', newPlace: '新增地点', newItem: '新增清单项目',
       by: '{u} 改的',
       groupView: '大家', mineView: '我的花费', tonight: '今晚结算', received: '收到了', notReceived: '没收到', iPaid: '我还了',
-      waitConfirm: '等 {n} 确认', waitFor: '等 {n} 填', claimBanner: '有 {n} 张单等你认领', myPart: '我的', claimed: '认领 {a}/{b}',
+      waitConfirm: '等{n}确认', waitFor: '等{n}填', claimBanner: '有 {n} 张单等你认领', myPart: '我的', claimed: '认领 {a}/{b}',
       payHistory: '已还记录', undo: '撤销', mySpent: '我总共花了', iPaidOut: '我先垫付了', privateSum: '私人', byDay: '每天',
       byCat: '类别', myPrivate: '我的私人开销（只有我看得到）', noPrivate: '还没有私人开销。点 + 选「🔒 私人」就能记',
       expTitleHint: '例如：A 餐厅晚餐 / Grab / 门票', scope: '这笔是', scopeGroup: '大家分', scopePrivate: '私人（只有我看得到）',
@@ -68,10 +68,10 @@
       devMode: '🧪 测试模式（不用注册）· 我是',
       mineDish_g: '我的部分', sharedDish_g: '大家共用的', didntEat_g: '没有我的份', ate_g: '我的', claimTitle_g: '认领我的部分', sharedAdded_g: '已加入大家共用的', mineDish_ticket: '我的票', didntEat_ticket: '我没参加', didntEat_transport: '我没坐', didntEat_hotel: '我没住',
       nothingForMe: '你没有要还、也没有要收的钱 ✓', showOthers: '看其他人之间的（{n} 笔）', onlyMine: '只看跟我有关的', modeClaimShort: '各点各的', nPeople: '{n} 人',
-      notDoneYet: '还有单没填完，等大家填好才算得出谁欠谁', settleNote: '金额是暂时的，等上面的人填完才准',
+      notDoneYet: '还有单没填完，等大家填好才算得出谁欠谁', settleNote: '没填的人先暂时算剩下的钱，大家填好后金额会自动更新', youNotFilled: '你还没填你的部分', alsoWait: '还有 {n} 也没填', fillNow: '去填',
     },
     en: {
-      netSum: 'Net', youPaidIt: 'you paid', hePaidIt: 'they paid', heRepaid: 'they paid you back', iRepaid: 'you paid them back', saysPaidShort: 'says paid {x}', givesYou: 'owes you', youGive: 'you owe', even: 'even', nBills: '{n} bills', noBillsYet: 'no shared bills yet', howCalc: 'How it adds up', signHint: '+ is what {n} owes you, − is what you owe {n}; the sum is the number above.',
+      netSum: 'Net', youPaidIt: 'you paid', hePaidIt: '{n} paid', heRepaid: '{n} paid you back', iRepaid: 'you paid {n} back', saysPaidShort: 'says paid {x}', givesYou: 'owes you', youGive: 'you owe', waitAllFilled: 'a bill isn\'t filled in yet, settle after', even: 'even', nBills: '{n} bills', noBillsYet: 'no shared bills yet', howCalc: 'How it adds up', signHint: '+ is what {n} owes you, − is what you owe {n}; the sum is the number above.',
       paidBack: 'Paid', mtSettle: 'Settle', mtBills: 'Bills', mtMine: 'My spending', iOweTotal: 'I owe', owedMeTotal: 'Owed to me', confirmBanner: '{n} payment(s) to confirm',
       needConfirm: 'Confirm these', saysPaid: '{n} says they paid you', youPay: 'I pay', youGet: 'I get back', nothingToPay: 'You owe nobody 🎉', nothingToGet: 'Nobody owes you',
       hideOthers: 'Hide others', daySum: 'Day', tempShort: '(temp)', step1: 'What', step2: 'Who paid · with whom', step3: 'How to split', withWho: 'Split with',
@@ -124,7 +124,7 @@
       devMode: '🧪 Test mode (no sign-up) · I am',
       mineDish_g: 'My part', sharedDish_g: 'Shared by all', didntEat_g: 'Not mine', ate_g: 'mine', claimTitle_g: 'Fill in my part', sharedAdded_g: 'Shared item added', mineDish_ticket: 'My ticket', didntEat_ticket: 'I didn\'t go', didntEat_transport: 'I didn\'t ride', didntEat_hotel: 'I didn\'t stay',
       nothingForMe: 'Nothing for you to pay or receive ✓', showOthers: 'Show others ({n})', onlyMine: 'Only mine', modeClaimShort: 'Each own', nPeople: '{n} people',
-      notDoneYet: 'Some bills are not filled in yet — settle up after everyone fills in', settleNote: 'Amounts are temporary until everyone above fills in',
+      notDoneYet: 'Some bills are not filled in yet — settle up after everyone fills in', settleNote: 'Whoever hasn\'t filled in temporarily carries the rest; amounts update once everyone fills in', youNotFilled: 'you haven\'t entered your part', alsoWait: '{n} also pending', fillNow: 'Fill in',
     },
   };
   let lang = store.get('lang', 'zh');
@@ -501,6 +501,9 @@
   };
   const groupExpenses = () => items('expense').filter((e) => !e.data.private);
   const payments = () => items('payment');
+  // 还钱记录用 ₫ 存（旧的是 RM），这样改汇率也不会出现零头
+  const payMYR = (p) => toMYR(Number(p.data.amount) || 0, p.data.currency || 'MYR');
+  const payVND = (p) => (p.data.currency === 'VND' ? Number(p.data.amount) || 0 : (Number(p.data.amount) || 0) * rate());
   const needsMyClaim = () => groupExpenses().filter((e) => e.data.mode === 'claim'
     && (e.data.splitAmong || []).includes(session.me) && !(e.data.claims || {})[session.me]);
 
@@ -518,8 +521,8 @@
     }
     for (const p of payments()) {
       if (p.data.status !== 'confirmed' || !(p.data.from in bal) || !(p.data.to in bal)) continue;
-      bal[p.data.from] += Number(p.data.amount) || 0;
-      bal[p.data.to] -= Number(p.data.amount) || 0;
+      bal[p.data.from] += payMYR(p);
+      bal[p.data.to] -= payMYR(p);
     }
     return { bal, total };
   }
@@ -539,7 +542,7 @@
       for (const [id, v] of Object.entries(shareInfo(e).shares)) add(id, e.data.paidBy, toMYR(v, e.data.currency), (EXP_CAT[e.data.category] || '⭐') + ' ' + e.data.title, false, e.id);
     }
     for (const p of payments()) {
-      if (p.data.status === 'confirmed') add(p.data.to, p.data.from, Number(p.data.amount) || 0, fmtDate(p.data.date), true);
+      if (p.data.status === 'confirmed') add(p.data.to, p.data.from, payMYR(p), fmtDate(p.data.date), true);
     }
     const out = [], seen = new Set();
     for (const key of Object.keys(owe)) {
@@ -558,17 +561,19 @@
   // ================= 分账页（重做版）=================
   // 上面「我的状态」卡，下面 3 个小页：结算 / 账单 / 我的花费
   function viewMoney() {
-    const st = settlements();
     const pend = payments().filter((p) => p.data.status === 'pending');
-    const iOwe = st.filter((s) => s.from === session.me).reduce((a, s) => a + s.amt, 0);
-    const owedMe = st.filter((s) => s.to === session.me).reduce((a, s) => a + s.amt, 0);
+    const nets = members().filter((m) => m.id !== session.me).map((m) => ledgerWith(m.id).net);
+    const iOwe = Math.abs(nets.filter((v) => v < 0).reduce((a, v) => a + v, 0));
+    const owedMe = nets.filter((v) => v > 0).reduce((a, v) => a + v, 0);
     const toClaim = needsMyClaim();
     const toConfirm = pend.filter((p) => p.data.to === session.me);
     const tabs = [['settle', '💸 ' + t('mtSettle')], ['bills', '🧾 ' + t('mtBills')], ['mine', '🙋 ' + t('mtMine')]];
     return `
-      <div class="status">
-        <div class="st-row"><span>💸 ${t('iOweTotal')}</span><b class="${iOwe > 0.005 ? 'neg' : ''}">${vnd(iOwe * rate())}</b><span class="sub">≈ ${rm(iOwe)}</span></div>
-        <div class="st-row"><span>💰 ${t('owedMeTotal')}</span><b class="${owedMe > 0.005 ? 'pos' : ''}">${vnd(owedMe * rate())}</b><span class="sub">≈ ${rm(owedMe)}</span></div>
+      <div class="st-boxes">
+        <div class="st-box pay${iOwe > 0.005 ? '' : ' zero'}"><div class="l">💸 ${t('iOweTotal')}</div><div class="v">${vnd(iOwe * rate())}</div><div class="s">≈ ${rm(iOwe)}</div></div>
+        <div class="st-box get${owedMe > 0.005 ? '' : ' zero'}"><div class="l">💰 ${t('owedMeTotal')}</div><div class="v">${vnd(owedMe * rate())}</div><div class="s">≈ ${rm(owedMe)}</div></div>
+      </div>
+      <div class="todos">
         ${toClaim.length ? `<button class="todo" data-claim-all>📝 ${t('claimBanner', { n: toClaim.length })} →</button>` : ''}
         ${toConfirm.length ? `<button class="todo" data-mtab="settle">⏳ ${t('confirmBanner', { n: toConfirm.length })} →</button>` : ''}
       </div>
@@ -579,50 +584,59 @@
   // 我跟某个人之间：每张单 + 已还的钱。正数 = 他欠我
   function ledgerWith(o) {
     const me = session.me, rows = [];
+    let temp = false;
     for (const e of groupExpenses()) {
       if (!(Number(e.data.amount) > 0)) continue;
       const sh = shareInfo(e).shares;
       const icon = EXP_CAT[e.data.category] || '⭐';
-      if (e.data.paidBy === me && sh[o] > 0) rows.push({ id: e.id, label: `${icon} ${e.data.title}`, who: t('youPaidIt'), v: toMYR(sh[o], e.data.currency), date: e.data.date });
-      if (e.data.paidBy === o && sh[me] > 0) rows.push({ id: e.id, label: `${icon} ${e.data.title}`, who: t('hePaidIt'), v: -toMYR(sh[me], e.data.currency), date: e.data.date });
+      const done = shareInfo(e).complete;
+      const tmp = done ? '' : ' ' + t('tempShort');
+      if (!done && ((e.data.paidBy === me && sh[o] > 0) || (e.data.paidBy === o && sh[me] > 0))) temp = true;
+      if (e.data.paidBy === me && sh[o] > 0) rows.push({ id: e.id, label: `${icon} ${e.data.title}`, who: t('youPaidIt') + tmp, v: toMYR(sh[o], e.data.currency), date: e.data.date });
+      if (e.data.paidBy === o && sh[me] > 0) rows.push({ id: e.id, label: `${icon} ${e.data.title}`, who: t('hePaidIt', { n: memberName(o) }) + tmp, v: -toMYR(sh[me], e.data.currency), date: e.data.date });
     }
     for (const p of payments()) {
       if (p.data.status !== 'confirmed') continue;
-      if (p.data.from === o && p.data.to === me) rows.push({ pay: p, label: '✅ ' + t('heRepaid'), v: -(Number(p.data.amount) || 0), date: p.data.date });
-      if (p.data.from === me && p.data.to === o) rows.push({ pay: p, label: '✅ ' + t('iRepaid'), v: Number(p.data.amount) || 0, date: p.data.date });
+      if (p.data.from === o && p.data.to === me) rows.push({ pay: p, label: '✅ ' + t('heRepaid', { n: memberName(o) }), v: -payMYR(p), date: p.data.date });
+      if (p.data.from === me && p.data.to === o) rows.push({ pay: p, label: '✅ ' + t('iRepaid', { n: memberName(o) }), v: payMYR(p), date: p.data.date });
     }
-    rows.sort((x, y) => (x.date || '').localeCompare(y.date || ''));
+    rows.sort((x, y) => (!!x.pay - !!y.pay) || (x.date || '').localeCompare(y.date || ''));
     let net = rows.reduce((a2, r) => a2 + r.v, 0);
     if (Math.abs(net) < 0.01) net = 0;
     const pend = payments().find((p) => p.data.status === 'pending' && ((p.data.from === o && p.data.to === me) || (p.data.from === me && p.data.to === o)));
-    return { rows, net, pend };
+    return { rows, net, pend, temp };
   }
 
   // 一个人一格：他要给你（绿）/ 你要给他（红）/ 清了（灰）
   function personAction(o, L) {
     const me = session.me;
-    if (L.pend && L.pend.data.to === me) return `<div class="tile-note">⏳ ${t('saysPaidShort', { x: vnd(L.pend.data.amount * rate()) })}</div>
+    if (L.pend && L.pend.data.to === me) return `<div class="tile-note">⏳ ${t('saysPaidShort', { x: vnd(payVND(L.pend)) })}</div>
       <div class="tile-btns"><button class="smallbtn primary" data-pay-ok="${L.pend.id}">✓ ${t('received')}</button><button class="smallbtn" data-pay-no="${L.pend.id}">${t('notReceived')}</button></div>`;
     if (L.pend) return `<div class="tile-note">⏳ ${t('waitConfirm', { n: esc(memberName(o)) })}</div>`;
-    if (L.net > 0) return `<div class="tile-btns"><button class="smallbtn primary" data-pay="${o}|${me}|${L.net.toFixed(2)}">✓ ${t('received')}</button></div>`;
-    if (L.net < 0) return `<div class="tile-btns"><button class="smallbtn" data-pay="${me}|${o}|${(-L.net).toFixed(2)}">💸 ${t('iPaid')}</button></div>`;
+    if (L.net && L.temp) return `<div class="tile-note">🔒 ${t('waitAllFilled')}</div>`;
+    if (L.net > 0) return `<div class="tile-btns"><button class="smallbtn primary" data-pay="${o}|${me}|${Math.round(L.net * rate())}">✓ ${t('received')}</button></div>`;
+    if (L.net < 0) return `<div class="tile-btns"><button class="smallbtn" data-pay="${me}|${o}|${Math.round(-L.net * rate())}">💸 ${t('iPaid')}</button></div>`;
     return '';
   }
+  const tileLbl = (o, L) => (L.net > 0 ? t('givesYou') : L.net < 0 ? t('youGive')
+    : L.rows.length ? '✅ ' + t('even') : t('noBillsYet'));
+  const tileAmt = (L) => (L.net ? `<div class="tile-amt">${vnd(Math.abs(L.net) * rate())}${L.temp ? ` <span class="tmp">${t('tempShort')}</span>` : ''}</div><div class="sub">≈ ${rm(Math.abs(L.net))}</div>` : '');
   function viewSettle() {
     const nm = (id) => (id === session.me ? t('you') : memberName(id));
-    const waiting = groupExpenses().filter((e) => e.data.mode === 'claim' && !shareInfo(e).complete);
+    const waitOthers = groupExpenses().filter((e) => e.data.mode === 'claim' && shareInfo(e).pending.some((id) => id !== session.me));
     const others = members().filter((m) => m.id !== session.me);
     return `
-      ${waiting.length ? `<div class="warnbox">⚠️ ${waiting.map((e) => `<b>${esc(e.data.title)}</b>：${t('waitFor', { n: shareInfo(e).pending.map(nm).map(esc).join('、') })}`).join('<br>')}<br><span class="sub">${t('settleNote')}</span></div>` : ''}
+      ${waitOthers.length ? `<div class="warnbox">${waitOthers.map((e) => `⚠️ <b>${esc(e.data.title)}</b>：${t('waitFor', { n: shareInfo(e).pending.filter((id) => id !== session.me).map(memberName).map(esc).join('、') })}`).join('<br>')}
+        <div class="sub">${t('settleNote')}</div></div>` : ''}
       <div class="tiles">${others.map((m) => {
         const L = ledgerWith(m.id);
         const cls = L.net > 0 ? 'get' : L.net < 0 ? 'pay' : 'even';
         const bills = L.rows.filter((r) => !r.pay).length;
         return `<div class="tile ${cls}" data-person="${esc(m.id)}">
           <div class="tile-name">👤 ${esc(m.name)}</div>
-          <div class="tile-lbl">${L.net > 0 ? t('givesYou') : L.net < 0 ? t('youGive') : '✅ ' + t('even')}</div>
-          ${L.net ? `<div class="tile-amt">${vnd(Math.abs(L.net) * rate())}</div><div class="sub">≈ ${rm(Math.abs(L.net))}</div>` : '<div class="tile-amt">&nbsp;</div><div class="sub">&nbsp;</div>'}
-          <div class="tile-more">${bills ? t('nBills', { n: bills }) + ' ▸' : t('noBillsYet')}</div>
+          <div class="tile-lbl">${tileLbl(m.id, L)}</div>
+          ${tileAmt(L)}
+          ${bills ? `<div class="tile-more">${t('nBills', { n: bills })} ▸</div>` : ''}
           ${personAction(m.id, L)}
         </div>`;
       }).join('')}</div>
@@ -638,13 +652,13 @@
     bg.innerHTML = `<div class="sheet">
       <div class="row"><h2 class="grow" style="margin:0">👤 ${esc(memberName(o))}</h2><button type="button" class="iconbtn dark" data-x="close">✕</button></div>
       <div class="tile big ${L.net > 0 ? 'get' : L.net < 0 ? 'pay' : 'even'}">
-        <div class="tile-lbl">${L.net > 0 ? t('givesYou') : L.net < 0 ? t('youGive') : '✅ ' + t('even')}</div>
-        ${L.net ? `<div class="tile-amt">${vnd(Math.abs(L.net) * rate())}</div><div class="sub">≈ ${rm(Math.abs(L.net))}</div>` : ''}
+        <div class="tile-lbl">${tileLbl(o, L)}</div>
+        ${tileAmt(L)}
         ${personAction(o, L)}
       </div>
       <div class="section-h">🧾 ${t('howCalc')}</div>
       <div class="card">${L.rows.length ? L.rows.map((r) => `<div class="lrow${r.id ? ' tap' : ''}"${r.id ? ` data-open="${r.id}"` : ''}>
-          <span class="grow"><b>${esc(r.label)}</b><br><span class="sub">${esc(fmtDate(r.date))}${r.who ? ' · ' + r.who : ''}</span></span>
+          <span class="grow"><b>${esc(r.label)}</b><br><span class="sub">${esc(fmtDate(r.date))}${r.who ? ' · ' + esc(r.who) : ''}</span></span>
           <span class="amt ${r.v > 0 ? 'pos' : 'neg'}">${amt(r.v)}</span>
           ${r.pay && r.pay.data.to === session.me ? `<button type="button" class="smallbtn" data-undo="${r.pay.id}">${t('undo')}</button>` : ''}</div>`).join('')
         + `<div class="lrow total"><span class="grow"><b>${t('netSum')}</b></span><span class="amt"><b>${amt(L.net)}</b></span></div>`
@@ -903,7 +917,7 @@
   }
 
   function recordPayment(from, to, amount) {
-    mutate(() => API.add('payment', { from, to, amount: Number(amount), date: todayStr() }));
+    mutate(() => API.add('payment', { from, to, amount: Math.round(Number(amount)), currency: 'VND', date: todayStr() }));
   }
 
   // ---------- receipts (photos) ----------
@@ -992,7 +1006,7 @@
       return `<div class="slide">
         ${e.data.receipt ? `<img data-photo="${e.data.receipt}" data-zoom="${e.data.receipt}" alt="">` : `<div class="noreceipt">${EXP_CAT[e.data.category] || '🧾'}<br><span class="sub">${t('noReceipt')}</span></div>`}
         <div class="cap"><b>${esc(e.data.title)}</b> · ${fmtMoney(e.data.amount, e.data.currency)}<br>
-          <span class="sub">${esc(memberName(e.data.paidBy))} ${t('paid')} · ${t('claimed', { a: done, b: n })}${info.pending.length ? ' · ' + t('waitFor', { n: info.pending.map(memberName).map(esc).join('、') }) : ''}</span></div>
+          <span class="sub">${esc(memberName(e.data.paidBy))} ${t('paid')} · ${t('claimed', { a: done, b: n })}${info.pending.length ? ' · ' + t('waitFor', { n: info.pending.map((id) => (id === session.me ? t('you') : memberName(id))).map(esc).join('、') }) : ''}</span></div>
       </div>`;
     };
     const keys = ['7', '8', '9', '÷', '4', '5', '6', '×', '1', '2', '3', '−', '0', '000', '.', '+', '(', ')', '⌫', 'C'];
@@ -1368,6 +1382,7 @@
     if (sa) sa.onclick = () => { showAllSettle = !showAllSettle; render(); };
     const ca = $('[data-claim-all]');
     if (ca) ca.onclick = () => openClaim();
+    app.querySelectorAll('[data-claim-one]').forEach((b) => b.onclick = () => openClaim([Number(b.dataset.claimOne)]));
     app.querySelectorAll('[data-person]').forEach((el) => el.onclick = (ev) => { if (ev.target.closest('button')) return; openPerson(el.dataset.person); });
     app.querySelectorAll('[data-pay]').forEach((b) => b.onclick = () => { const [f, to, a] = b.dataset.pay.split('|'); recordPayment(f, to, a); });
     app.querySelectorAll('[data-pay-ok]').forEach((b) => b.onclick = () => {

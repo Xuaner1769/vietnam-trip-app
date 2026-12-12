@@ -99,14 +99,14 @@ async function seedDevBills() {
       splitAmong: all, mode: 'equal', receipt: await photo('grab.jpg') } },
     { kind: 'expense', data: { title: 'Vi NHA 68 海鲜火锅', amount: 1139400, currency: 'VND', category: 'food', date: '2026-12-19', paidBy: 'u3',
       splitAmong: all, mode: 'claim', receipt: await photo('hotpot.jpg'),
-      claims: { u1: c(205000, '130000+50000+25000'), u2: c(155000), u3: c(155000), u4: c(195000), u5: c(155000) },
+      claims: { u1: c(205000, '130000+50000+25000'), u2: c(180000), u3: c(180000), u4: c(230000), u5: c(200000) },
       shared: [{ id: 's2', amount: 60000, expr: '60000', by: 'u3' }] } },
     { kind: 'expense', data: { title: 'Sun World 缆车门票', amount: 3250000, currency: 'VND', category: 'ticket', date: '2026-12-21', paidBy: 'u1',
       splitAmong: all, mode: 'equal', receipt: await photo('cablecar.jpg') } },
     { kind: 'expense', data: { title: '夜市 T-shirt', amount: 250000, currency: 'VND', category: 'shopping', date: '2026-12-18', paidBy: 'u1',
       splitAmong: ['u1'], mode: 'equal', private: true, owner: 'u1' } },
-    { kind: 'payment', data: { from: 'u4', to: 'u1', amount: 30, date: '2026-12-21', status: 'confirmed' } },
-    { kind: 'payment', data: { from: 'u3', to: 'u1', amount: 50, date: '2026-12-21', status: 'pending' } },
+    { kind: 'payment', data: { from: 'u4', to: 'u1', amount: 192900, currency: 'VND', date: '2026-12-21', status: 'confirmed' } },
+    { kind: 'payment', data: { from: 'u3', to: 'u1', amount: 321500, currency: 'VND', date: '2026-12-21', status: 'pending' } },
   ];
   for (const b of bills) await q('INSERT INTO items (kind, data, updated_by) VALUES ($1, $2, $3)', [b.kind, JSON.stringify(b.data), 'seed']);
   console.log(`🧾 Test bills: ${bills.length}`);

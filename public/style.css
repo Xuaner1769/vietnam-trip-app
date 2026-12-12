@@ -243,3 +243,16 @@ main { padding: 12px 14px calc(var(--tabbar) + var(--safe-b) + 90px); max-width:
 .lrow.total { border-top: 2px solid var(--line); }
 .lrow .amt.pos { color: var(--green); }
 .lrow .amt.neg { color: var(--red); }
+.st-boxes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 8px; }
+.st-box { border-radius: var(--radius); padding: 12px; color: #fff; }
+.st-box.pay { background: var(--red); }
+.st-box.get { background: var(--green); }
+.st-box.zero { background: var(--card); color: var(--muted); border: 1px solid var(--line); }
+.st-box .l { font-size: 13px; opacity: .9; }
+.st-box .v { font-size: 21px; font-weight: 800; font-variant-numeric: tabular-nums; margin-top: 2px; }
+.st-box .s { font-size: 12px; opacity: .85; }
+.todos { margin-bottom: 12px; }
+.todos:empty { display: none; }
+.todos .todo { margin-top: 0; margin-bottom: 6px; }
+.wrow { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.tmp { font-size: 12px; font-weight: 600; color: var(--muted); }
