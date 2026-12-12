@@ -15,7 +15,7 @@
   // ---------- i18n ----------
   const I18N = {
     zh: {
-      mtSettle: '结算', mtBills: '账单', mtMine: '我的花费', iOweTotal: '我要还', owedMeTotal: '我要收', confirmBanner: '有 {n} 笔等你确认收款',
+      paidBack: '已还', mtSettle: '结算', mtBills: '账单', mtMine: '我的花费', iOweTotal: '我要还', owedMeTotal: '我要收', confirmBanner: '有 {n} 笔等你确认收款',
       needConfirm: '等你确认', saysPaid: '{n} 说已经还你了', youPay: '我要还给', youGet: '别人要还我', nothingToPay: '不用还任何人 🎉', nothingToGet: '没有人欠你',
       hideOthers: '收起别人的', daySum: '当天', tempShort: '(暂定)', step1: '花了什么', step2: '谁付 · 跟谁', step3: '怎么分', withWho: '跟谁一起（要分钱的人）',
       changePhoto: '换一张', addPhoto: '拍照 / 选单据照片', back: '上一步', next: '下一步', equalHint: '{n} 人平分，每人 {x}', claimHint: '每人自己填吃了多少，服务费和税按比例分',
@@ -70,7 +70,7 @@
       notDoneYet: '还有单没填完，等大家填好才算得出谁欠谁', settleNote: '金额是暂时的，等上面的人填完才准',
     },
     en: {
-      mtSettle: 'Settle', mtBills: 'Bills', mtMine: 'My spending', iOweTotal: 'I owe', owedMeTotal: 'Owed to me', confirmBanner: '{n} payment(s) to confirm',
+      paidBack: 'Paid', mtSettle: 'Settle', mtBills: 'Bills', mtMine: 'My spending', iOweTotal: 'I owe', owedMeTotal: 'Owed to me', confirmBanner: '{n} payment(s) to confirm',
       needConfirm: 'Confirm these', saysPaid: '{n} says they paid you', youPay: 'I pay', youGet: 'I get back', nothingToPay: 'You owe nobody 🎉', nothingToGet: 'Nobody owes you',
       hideOthers: 'Hide others', daySum: 'Day', tempShort: '(temp)', step1: 'What', step2: 'Who paid · with whom', step3: 'How to split', withWho: 'Split with',
       changePhoto: 'Change', addPhoto: 'Take / pick receipt photo', back: 'Back', next: 'Next', equalHint: '{n} people, {x} each', claimHint: 'Everyone enters their own part; tax & service scaled',
@@ -525,13 +525,19 @@
   function settlements() {
     const ids = new Set(members().map((m) => m.id));
     const owe = {}; // owe[from|to] = MYR
-    const add = (from, to, v) => { if (from === to || !ids.has(from) || !ids.has(to)) return; owe[from + '|' + to] = (owe[from + '|' + to] || 0) + v; };
+    const parts = {}; // parts[from|to] = [{ title, v }]：是哪几张账单
+    const add = (from, to, v, title, pay, id) => {
+      if (from === to || !ids.has(from) || !ids.has(to)) return;
+      const k = from + '|' + to;
+      owe[k] = (owe[k] || 0) + v;
+      if (v >= 0.005) (parts[k] = parts[k] || []).push({ title, v, pay, id });
+    };
     for (const e of groupExpenses()) {
       if (!(Number(e.data.amount) > 0)) continue;
-      for (const [id, v] of Object.entries(shareInfo(e).shares)) add(id, e.data.paidBy, toMYR(v, e.data.currency));
+      for (const [id, v] of Object.entries(shareInfo(e).shares)) add(id, e.data.paidBy, toMYR(v, e.data.currency), (EXP_CAT[e.data.category] || '⭐') + ' ' + e.data.title, false, e.id);
     }
     for (const p of payments()) {
-      if (p.data.status === 'confirmed') add(p.data.to, p.data.from, Number(p.data.amount) || 0);
+      if (p.data.status === 'confirmed') add(p.data.to, p.data.from, Number(p.data.amount) || 0, fmtDate(p.data.date), true);
     }
     const out = [], seen = new Set();
     for (const key of Object.keys(owe)) {
@@ -539,8 +545,9 @@
       const pair = [a, b].sort().join('|');
       if (seen.has(pair)) continue; seen.add(pair);
       const net = (owe[a + '|' + b] || 0) - (owe[b + '|' + a] || 0);
-      if (net >= 0.01) out.push({ from: a, to: b, amt: net });
-      else if (net <= -0.01) out.push({ from: b, to: a, amt: -net });
+      const why = (f, t2) => [...(parts[f + '|' + t2] || []), ...(parts[t2 + '|' + f] || []).map((x) => ({ ...x, v: -x.v }))];
+      if (net >= 0.01) out.push({ from: a, to: b, amt: net, parts: why(a, b) });
+      else if (net <= -0.01) out.push({ from: b, to: a, amt: -net, parts: why(b, a) });
     }
     return out.sort((x, y) => y.amt - x.amt);
   }
@@ -573,6 +580,7 @@
     const mineOut = st.filter((s) => s.from === session.me);
     const mineIn = st.filter((s) => s.to === session.me);
     const pendFor = (from, to) => pend.find((p) => p.data.from === from && p.data.to === to);
+    const why = (s) => s.parts && s.parts.length ? `<div class="why">${s.parts.map((x) => `<div${x.id ? ` class="tap" data-view="${x.id}"` : ''}><span>${x.pay ? '✅ ' + t('paidBack') + ' ' : ''}${esc(x.title)}</span><span class="${x.v < 0 ? 'pos' : ''}">${x.v < 0 ? '−' : ''}${vnd(Math.abs(x.v) * rate())}</span></div>`).join('')}</div>` : '';
     const money = (myr) => `<span class="grow amt"><span class="big">${vnd(myr * rate())}</span><br><span class="sub">≈ ${rm(myr)}</span></span>`;
     const confirmRows = pend.filter((p) => p.data.to === session.me);
     const others = st.filter((s) => s.from !== session.me && s.to !== session.me);
@@ -586,13 +594,13 @@
       <div class="card">${mineOut.length ? mineOut.map((s) => {
         const p = pendFor(s.from, s.to);
         return `<div class="settle"><span>→</span><b>${esc(memberName(s.to))}</b>${money(s.amt)}
-          ${p ? `<span class="sub">⏳ ${t('waitConfirm', { n: esc(memberName(s.to)) })}</span>` : `<button class="smallbtn" data-pay="${s.from}|${s.to}|${s.amt.toFixed(2)}">${t('iPaid')}</button>`}</div>`;
+          ${p ? `<span class="sub">⏳ ${t('waitConfirm', { n: esc(memberName(s.to)) })}</span>` : `<button class="smallbtn" data-pay="${s.from}|${s.to}|${s.amt.toFixed(2)}">${t('iPaid')}</button>`}</div>${why(s)}`;
       }).join('') : `<div class="sub center">${t('nothingToPay')}</div>`}</div>
       <div class="section-h">💰 ${t('youGet')}</div>
       <div class="card">${mineIn.length ? mineIn.map((s) => `<div class="settle"><b>${esc(memberName(s.from))}</b><span>→ ${t('you')}</span>${money(s.amt)}
-          <button class="smallbtn primary" data-pay="${s.from}|${s.to}|${s.amt.toFixed(2)}">✓ ${t('received')}</button></div>`).join('') : `<div class="sub center">${t('nothingToGet')}</div>`}</div>
+          <button class="smallbtn primary" data-pay="${s.from}|${s.to}|${s.amt.toFixed(2)}">✓ ${t('received')}</button></div>${why(s)}`).join('') : `<div class="sub center">${t('nothingToGet')}</div>`}</div>
       ${others.length ? `<button class="linkbtn" data-allsettle>${showAllSettle ? '▾ ' + t('hideOthers') : '▸ ' + t('showOthers', { n: others.length })}</button>
-        ${showAllSettle ? `<div class="card">${others.map((s) => `<div class="settle"><b>${esc(memberName(s.from))}</b><span class="arrow">→</span><b>${esc(memberName(s.to))}</b>${money(s.amt)}</div>`).join('')}</div>` : ''}` : ''}
+        ${showAllSettle ? `<div class="card">${others.map((s) => `<div class="settle"><b>${esc(memberName(s.from))}</b><span class="arrow">→</span><b>${esc(memberName(s.to))}</b>${money(s.amt)}</div>${why(s)}`).join('')}</div>` : ''}` : ''}
       ${history.length ? `<div class="section-h">✅ ${t('payHistory')}</div><div class="card">${history.map((p) => `<div class="settle">
           <b>${esc(nm(p.data.from))}</b><span class="arrow">→</span><b>${esc(nm(p.data.to))}</b>
           <span class="grow amt">${vnd(p.data.amount * rate())}<br><span class="sub">${esc(fmtDate(p.data.date))}</span></span>
