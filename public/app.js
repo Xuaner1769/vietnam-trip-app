@@ -61,6 +61,7 @@
       c_food: '吃', c_transport: '交通', c_hotel: '住宿', c_ticket: '门票', c_shopping: '购物', c_other: '其他',
       devMode: '🧪 测试模式（不用注册）· 我是',
       mineDish_g: '我的部分', sharedDish_g: '大家共用的', didntEat_g: '没有我的份', ate_g: '我的', claimTitle_g: '认领我的部分', sharedAdded_g: '已加入大家共用的', mineDish_ticket: '我的票', didntEat_ticket: '我没参加', didntEat_transport: '我没坐', didntEat_hotel: '我没住',
+      nothingForMe: '你没有要还、也没有要收的钱 ✓', showOthers: '看其他人之间的（{n} 笔）', onlyMine: '只看跟我有关的', modeClaimShort: '各点各的', nPeople: '{n} 人',
       notDoneYet: '还有单没填完，等大家填好才算得出谁欠谁', settleNote: '金额是暂时的，等上面的人填完才准',
     },
     en: {
@@ -110,6 +111,7 @@
       c_food: 'Food', c_transport: 'Transport', c_hotel: 'Hotel', c_ticket: 'Tickets', c_shopping: 'Shopping', c_other: 'Other',
       devMode: '🧪 Test mode (no sign-up) · I am',
       mineDish_g: 'My part', sharedDish_g: 'Shared by all', didntEat_g: 'Not mine', ate_g: 'mine', claimTitle_g: 'Fill in my part', sharedAdded_g: 'Shared item added', mineDish_ticket: 'My ticket', didntEat_ticket: 'I didn\'t go', didntEat_transport: 'I didn\'t ride', didntEat_hotel: 'I didn\'t stay',
+      nothingForMe: 'Nothing for you to pay or receive ✓', showOthers: 'Show others ({n})', onlyMine: 'Only mine', modeClaimShort: 'Each own', nPeople: '{n} people',
       notDoneYet: 'Some bills are not filled in yet — settle up after everyone fills in', settleNote: 'Amounts are temporary until everyone above fills in',
     },
   };
@@ -448,6 +450,7 @@
   // 账单分摊：平分 equal，或各点各的 claim（每人自己认领，服务费/税按比例放大）
   const EXP_CAT = { food: '🍜', transport: '🚕', hotel: '🏨', ticket: '🎟️', shopping: '🛍️', other: '⭐' };
   let moneyView = store.get('moneyView', 'group');
+  let showAllSettle = false;
 
   function shareInfo(e) {
     const d = e.data;
@@ -535,6 +538,7 @@
   }
 
   function viewGroup() {
+    const nm = (id) => (id === session.me ? t('you') : memberName(id));
     const { bal, total } = balances();
     let mine = bal[session.me] || 0;
     if (Math.abs(mine) < 0.005) mine = 0; // 不到 1 仙当成 0，不显示 −RM 0.00
@@ -544,11 +548,11 @@
     const waiting = groupExpenses().filter((e) => e.data.mode === 'claim' && !shareInfo(e).complete);
     const list = groupExpenses().slice().sort((a, b) => (b.data.date || '').localeCompare(a.data.date || '') || b.id - a.id);
     const pendRow = (p) => `<div class="settle pend">
-        <span>⏳</span><b>${esc(memberName(p.data.from))}</b><span class="arrow">→</span><b>${esc(memberName(p.data.to))}</b>
+        <span>⏳</span><b>${esc(nm(p.data.from))}</b><span class="arrow">→</span><b>${esc(nm(p.data.to))}</b>
         <span class="grow amt">${rm(p.data.amount)}</span>
         ${p.data.to === session.me
           ? `<button class="smallbtn primary" data-pay-ok="${p.id}">✓ ${t('received')}</button><button class="smallbtn" data-pay-no="${p.id}">${t('notReceived')}</button>`
-          : `<span class="sub">${t('waitConfirm', { n: esc(memberName(p.data.to)) })}</span>`}
+          : `<span class="sub">${t('waitConfirm', { n: esc(nm(p.data.to)) })}</span>`}
       </div>`;
     return `
       ${toClaim.length ? `<button class="banner" data-claim-all>🧾 ${t('claimBanner', { n: toClaim.length })} →</button>` : ''}
@@ -561,18 +565,26 @@
       <div class="section-h">🌙 ${t('tonight')}</div>
       <div class="card">
         ${waiting.length ? `<div class="warnbox">⚠️ ${waiting.map((e) => `${esc(e.data.title)}：${t('waitFor', { n: shareInfo(e).pending.map(memberName).map(esc).join('、') })}`).join('<br>')}${st.length ? `<br><span class="sub">${t('settleNote')}</span>` : ''}</div>` : ''}
-        ${st.map((s) => {
+        ${(() => {
+          const mineOnly = (x) => x.from === session.me || x.to === session.me;
+          const stShow = showAllSettle ? st : st.filter(mineOnly);
+          const pendShow = showAllSettle ? pend : pend.filter((p) => mineOnly(p.data));
+          const others = st.filter((x) => !mineOnly(x)).length + pend.filter((p) => !mineOnly(p.data)).length;
+          return `${stShow.map((s) => {
           const hasPend = pend.some((p) => p.data.from === s.from && p.data.to === s.to);
           return `<div class="settle">
-            <b${s.from === session.me ? ' class="neg"' : ''}>${esc(memberName(s.from))}</b><span class="arrow">→</span>
-            <b${s.to === session.me ? ' class="pos"' : ''}>${esc(memberName(s.to))}</b>
+            <b${s.from === session.me ? ' class="neg"' : ''}>${esc(nm(s.from))}</b><span class="arrow">→</span>
+            <b${s.to === session.me ? ' class="pos"' : ''}>${esc(nm(s.to))}</b>
             <span class="grow amt"><span class="big">${rm(s.amt)}</span><br><span class="sub">≈ ${vnd(s.amt * rate())}</span></span>
             ${hasPend ? '' : s.to === session.me ? `<button class="smallbtn primary" data-pay="${s.from}|${s.to}|${s.amt.toFixed(2)}">✓ ${t('received')}</button>`
               : s.from === session.me ? `<button class="smallbtn" data-pay="${s.from}|${s.to}|${s.amt.toFixed(2)}">${t('iPaid')}</button>` : ''}
           </div>`;
         }).join('')}
-        ${pend.map(pendRow).join('')}
-        ${!st.length && !pend.length ? `<div class="sub" style="text-align:center;padding:6px">${waiting.length ? t('notDoneYet') : t('allSettled')}</div>` : ''}
+        ${pendShow.map(pendRow).join('')}
+        ${!st.length && !pend.length ? `<div class="sub" style="text-align:center;padding:6px">${waiting.length ? t('notDoneYet') : t('allSettled')}</div>`
+          : !stShow.length && !pendShow.length ? `<div class="sub" style="text-align:center;padding:6px">${t('nothingForMe')}</div>` : ''}
+        ${others ? `<button class="linkbtn" data-allsettle>${showAllSettle ? t('onlyMine') : t('showOthers', { n: others })}</button>` : ''}`;
+        })()}
       </div>
       <div class="section-h">${t('expenses')}</div>
       ${list.length ? list.map(expenseCard).join('') : `<div class="empty">${t('noExpenses')}</div>`}
@@ -588,7 +600,9 @@
     return `<div class="card tap" data-edit="${e.id}"><div class="row">
       ${e.data.receipt ? `<img class="thumb" data-photo="${e.data.receipt}" alt="">` : `<div class="emoji">${EXP_CAT[e.data.category] || '⭐'}</div>`}
       <div class="grow"><div class="title">${esc(e.data.title)}</div>
-        <div class="sub">${e.data.private ? '🔒 ' + t('privateTag') : `${esc(memberName(e.data.paidBy))} ${t('paid')} · ${e.data.mode === 'claim' ? `🧾 ${t('claimed', { a: claimed, b: n })}` : t('split', { n })}`} · ${esc(fmtDate(e.data.date))}</div></div>
+        <div class="tags"><span class="tag">${EXP_CAT[e.data.category] || '⭐'} ${t('c_' + (e.data.category || 'other'))}</span>${e.data.private ? `<span class="tag">🔒 ${t('privateTag')}</span>`
+          : `<span class="tag">${e.data.mode === 'claim' ? `🧾 ${t('modeClaimShort')} · ${t('claimed', { a: claimed, b: n })}` : `➗ ${t('modeEqual')} · ${t('nPeople', { n })}`}</span>`}</div>
+        <div class="sub">${e.data.private ? '' : `💳 ${esc(memberName(e.data.paidBy))} ${t('paid')} · `}${esc(fmtDate(e.data.date))}</div></div>
       <div class="amt"><div class="big">${fmtMoney(e.data.amount, e.data.currency)}</div>
         ${e.data.currency === 'VND' ? `<div class="sub">≈ ${rm(toMYR(e.data.amount, 'VND'))}</div>` : ''}
         ${!e.data.private && myShare != null ? `<div class="sub">${t('myPart')} ${fmtMoney(myShare, e.data.currency)}${info.complete ? '' : '*'}</div>` : ''}</div>
@@ -1184,6 +1198,8 @@
     const dv = $('[data-devuser]');
     if (dv) dv.onchange = async () => { store.set('devUser', dv.value); if (await devAutoLogin(dv.value)) load(); };
     app.querySelectorAll('[data-mview]').forEach((b) => b.onclick = () => { moneyView = b.dataset.mview; store.set('moneyView', moneyView); render(); });
+    const sa = $('[data-allsettle]');
+    if (sa) sa.onclick = () => { showAllSettle = !showAllSettle; render(); };
     const ca = $('[data-claim-all]');
     if (ca) ca.onclick = () => openClaim();
     app.querySelectorAll('[data-pay]').forEach((b) => b.onclick = () => { const [f, to, a] = b.dataset.pay.split('|'); recordPayment(f, to, a); });

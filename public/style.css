@@ -181,3 +181,6 @@ main { padding: 12px 14px calc(var(--tabbar) + var(--safe-b) + 90px); max-width:
 .keys button.op { background: var(--red-soft); color: var(--red); }
 .keys button:active { transform: scale(.96); }
 .checks label { white-space: nowrap; }
+.tags { display: flex; flex-wrap: wrap; gap: 4px; margin: 3px 0; }
+.tag { font-size: 12px; padding: 1px 8px; border-radius: 999px; background: var(--bg); border: 1px solid var(--line); white-space: nowrap; }
+.linkbtn { display: block; margin: 6px auto 0; border: 0; background: none; color: var(--muted); font-size: 13px; text-decoration: underline; }
