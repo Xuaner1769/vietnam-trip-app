@@ -60,6 +60,7 @@
       not_in_bill: '你不在这张单里', only_receiver_confirms: '只有收钱的人可以确认', not_your_payment: '只能记录跟自己有关的还钱', bad_photo: '照片格式不对',
       c_food: '吃', c_transport: '交通', c_hotel: '住宿', c_ticket: '门票', c_shopping: '购物', c_other: '其他',
       devMode: '🧪 测试模式（不用注册）· 我是',
+      mineDish_g: '我的部分', sharedDish_g: '大家共用的', didntEat_g: '没有我的份', ate_g: '我的', claimTitle_g: '认领我的部分', sharedAdded_g: '已加入大家共用的', mineDish_ticket: '我的票', didntEat_ticket: '我没参加', didntEat_transport: '我没坐', didntEat_hotel: '我没住',
       notDoneYet: '还有单没填完，等大家填好才算得出谁欠谁', settleNote: '金额是暂时的，等上面的人填完才准',
     },
     en: {
@@ -108,6 +109,7 @@
       not_in_bill: 'You are not on this bill', only_receiver_confirms: 'Only the person receiving can confirm', not_your_payment: 'You can only record your own payments', bad_photo: 'Bad photo',
       c_food: 'Food', c_transport: 'Transport', c_hotel: 'Hotel', c_ticket: 'Tickets', c_shopping: 'Shopping', c_other: 'Other',
       devMode: '🧪 Test mode (no sign-up) · I am',
+      mineDish_g: 'My part', sharedDish_g: 'Shared by all', didntEat_g: 'Not mine', ate_g: 'mine', claimTitle_g: 'Fill in my part', sharedAdded_g: 'Shared item added', mineDish_ticket: 'My ticket', didntEat_ticket: 'I didn\'t go', didntEat_transport: 'I didn\'t ride', didntEat_hotel: 'I didn\'t stay',
       notDoneYet: 'Some bills are not filled in yet — settle up after everyone fills in', settleNote: 'Amounts are temporary until everyone above fills in',
     },
   };
@@ -475,6 +477,13 @@
     return { shares, pending, complete: false };
   }
 
+  // 吃饭用「我吃的 / 共享的菜」，其他类型（门票、交通…）用「我的部分 / 大家共用的」
+  const tw = (key, e) => {
+    const c = (e && e.data.category) || 'food';
+    if (c === 'food') return t(key);
+    const k = `${key}_${c}`;
+    return I18N[lang][k] || I18N.en[k] ? t(k) : t(key + '_g');
+  };
   const groupExpenses = () => items('expense').filter((e) => !e.data.private);
   const payments = () => items('payment');
   const needsMyClaim = () => groupExpenses().filter((e) => e.data.mode === 'claim'
@@ -692,11 +701,11 @@
         ${Object.entries(info.shares).map(([id, v]) => {
           const c = (d.claims || {})[id];
           return `<div class="settle"><b>${esc(memberName(id))}</b>
-            <span class="grow sub">${d.mode === 'claim' ? (c ? `${t('ate')} ${esc(c.expr || fmtMoney(c.amount, cur))}` : '⏳ ' + t('notYet')) : ''}</span>
+            <span class="grow sub">${d.mode === 'claim' ? (c ? `${tw('ate', e)} ${esc(c.expr || fmtMoney(c.amount, cur))}` : '⏳ ' + t('notYet')) : ''}</span>
             <span class="amt">${fmtMoney(v, cur)}</span>
             ${id === session.me && c ? `<button type="button" class="smallbtn" data-unclaim>✕</button>` : ''}</div>`;
         }).join('')}
-        ${(d.shared || []).map((s) => `<div class="settle"><span>🍽️</span><span class="grow sub">${t('sharedDish')} ${esc(s.expr || '')}（${esc(memberName(s.by))}）</span>
+        ${(d.shared || []).map((s) => `<div class="settle"><span>${(d.category || 'food') === 'food' ? '🍽️' : '👥'}</span><span class="grow sub">${tw('sharedDish', e)} ${esc(s.expr || '')}（${esc(memberName(s.by))}）</span>
             <span class="amt">${fmtMoney(s.amount, cur)}</span>
             <button type="button" class="smallbtn" data-unshare="${esc(s.id)}">✕</button></div>`).join('')}
         ${d.mode === 'claim' && info.complete && info.factor ? `<div class="sub" style="margin-top:6px">${t('factorHint', { f: ((info.factor - 1) * 100).toFixed(1) })}</div>` : ''}
@@ -810,16 +819,16 @@
     const keys = ['7', '8', '9', '÷', '4', '5', '6', '×', '1', '2', '3', '−', '0', '000', '.', '+', '(', ')', '⌫', 'C'];
     bg.innerHTML = `
       <div class="claim-top">
-        <div class="claim-bar"><button class="iconbtn" data-x="close">✕</button><span class="grow">${t('claimTitle')}</span><span data-x="count"></span></div>
+        <div class="claim-bar"><button class="iconbtn" data-x="close">✕</button><span class="grow" data-lbl="claimTitle"></span><span data-x="count"></span></div>
         <div class="slides">${list.map(slide).join('')}</div>
         <div class="dots">${list.map((_, i) => `<span data-dot="${i}"></span>`).join('')}</div>
       </div>
       <div class="calc">
         <div class="disp"><div class="ex" data-x="ex">&nbsp;</div><div class="res" data-x="res">0</div></div>
-        <div class="seg small"><button data-mode="mine" class="on">🙋 ${t('mineDish')}</button><button data-mode="shared">🍽️ ${t('sharedDish')}</button></div>
+        <div class="seg small"><button data-mode="mine" class="on">🙋 <span data-lbl="mineDish"></span></button><button data-mode="shared">🍽️ <span data-lbl="sharedDish"></span></button></div>
         <div class="keys">${keys.map((k) => `<button data-k="${k}" class="${/[÷×−+]/.test(k) ? 'op' : ''}">${k}</button>`).join('')}</div>
         <div class="row" style="gap:8px">
-          <button class="btn ghost" data-x="zero">${t('didntEat')}</button>
+          <button class="btn ghost" data-x="zero" data-lbl="didntEat"></button>
           <button class="btn primary" data-x="fill">✓ ${t('fillIn')}</button>
         </div>
       </div>`;
@@ -833,6 +842,8 @@
       bg.querySelector('[data-x=res]').textContent = '= ' + fmtMoney(v, cur().data.currency);
       bg.querySelector('[data-x=count]').textContent = `${idx + 1}/${list.length}`;
       bg.querySelectorAll('[data-dot]').forEach((d) => d.classList.toggle('on', Number(d.dataset.dot) === idx));
+      bg.querySelectorAll('[data-lbl]').forEach((el) => { el.textContent = tw(el.dataset.lbl, cur()); });
+      bg.querySelector('[data-mode=shared]').firstChild.textContent = ((cur().data.category || 'food') === 'food' ? '🍽️ ' : '👥 ');
     };
     slides.addEventListener('scroll', () => {
       const i = Math.round(slides.scrollLeft / slides.clientWidth);
@@ -856,7 +867,7 @@
       const e = cur();
       try {
         await API.claim(e.id, { amount, expr: ex, shared });
-        toast(shared ? t('sharedAdded') : t('saved'));
+        toast(shared ? tw('sharedAdded', e) : t('saved'));
         expr = '';
         if (!shared) {
           list.splice(idx, 1);
