@@ -35,16 +35,16 @@
       doneCount: '{a}/{b} 人完成', packed: '完成度',
       settings: '设置', tripName: '旅行名称', members: '成员名字', rate: '汇率：1 MYR = ? VND',
       language: '语言', logout: '退出登录', you: '你',
-      loggedInAs: '目前登录：{n}（{e}）', myName: '我的名字', maxMembers: '人数上限',
+      loggedInAs: '目前登录：{n}（用户名 {e}）', myName: '我的名字', maxMembers: '人数上限',
       manageMembers: '成员管理', resetPw: '重设密码', remove: '移除', tempPw: '临时密码：',
-      tempPwHint: '把这个临时密码发给他，他登录后会被要求设新密码。', adminHint: '只有管理员看得到大家的 email，也只有管理员能重设密码和移除成员。',
+      tempPwHint: '把这个临时密码发给他，他登录后会被要求设新密码。', adminHint: '只有管理员看得到大家的用户名，也只有管理员能重设密码和移除成员。',
       changePw: '修改密码', currentPw: '目前的密码', newPw: '新密码（至少 6 个字）', newPw2: '再输入一次新密码', pwMismatch: '两次输入的密码不一样',
       mustChange: '管理员帮你重设了密码，请先设一个新密码。',
-      register: '注册', login: '登录', yourName: '你的名字（大家会看到）', password: '密码（至少 6 个字）',
-      regHint: '第一次使用？注册后会自动记住，下次打开不用再登录。', loginHint: '已经注册过？用 email 和密码登录。',
+      register: '注册', login: '登录', username: '用户名（登录用）', usernameHint: '2–20 个字，可用中文、英文、数字，不能有空格', password2: '再输入一次密码', password: '密码（至少 6 个字）',
+      regHint: '第一次使用？注册后会自动记住，下次打开不用再登录。', loginHint: '已经注册过？用用户名和密码登录。',
       forgotHint: '忘记密码？请联系 Xuan Er 帮你重设。',
-      name_required: '请填名字', bad_email: 'Email 格式不对', password_short: '密码至少要 6 个字', email_taken: '这个 email 已经注册过了，请直接登录',
-      trip_full: '人数已满，请联系 Xuan Er', bad_login: 'Email 或密码不对', too_many_tries: '错太多次了，请 10 分钟后再试',
+      name_required: '请填名字', bad_username: '用户名要 2–20 个字，只能用中文、英文、数字或 _ . -（不能有空格）', password_short: '密码至少要 6 个字', username_taken: '这个用户名已经有人用了，换一个，或直接登录',
+      trip_full: '人数已满，请联系 Xuan Er', bad_login: '用户名或密码不对', too_many_tries: '错太多次了，请 10 分钟后再试',
       bad_password: '目前的密码不对', forgotCur: '忘记目前的密码？请联系 Xuan Er 帮你重设。',
       backup: '备份资料', backupHint: '把所有资料存到手机。免费数据库约 30 天后会过期，旅行结束后记得备份。',
       expAll: '全部资料 (JSON)', expCsv: '账单 (Excel CSV)', admin_only: '只有管理员可以这样做', cannot_delete_self: '不能移除自己',
@@ -92,16 +92,16 @@
       doneCount: '{a}/{b} done', packed: 'Progress',
       settings: 'Settings', tripName: 'Trip name', members: 'Members', rate: 'Rate: 1 MYR = ? VND',
       language: 'Language', logout: 'Log out', you: 'you',
-      loggedInAs: 'Logged in as {n} ({e})', myName: 'My name', maxMembers: 'Max members',
+      loggedInAs: 'Logged in as {n} (username {e})', myName: 'My name', maxMembers: 'Max members',
       manageMembers: 'Members', resetPw: 'Reset password', remove: 'Remove', tempPw: 'Temporary password:',
-      tempPwHint: 'Send them this temporary password. They will be asked to set a new one after logging in.', adminHint: 'Only the admin can see emails, reset passwords and remove members.',
+      tempPwHint: 'Send them this temporary password. They will be asked to set a new one after logging in.', adminHint: 'Only the admin can see usernames, reset passwords and remove members.',
       changePw: 'Change password', currentPw: 'Current password', newPw: 'New password (6+ characters)', newPw2: 'New password again', pwMismatch: 'Passwords do not match',
       mustChange: 'The admin reset your password. Please set a new one first.',
-      register: 'Sign up', login: 'Log in', yourName: 'Your name (everyone sees this)', password: 'Password (6+ characters)',
-      regHint: 'First time? After signing up you stay logged in on this phone.', loginHint: 'Already signed up? Log in with email and password.',
+      register: 'Sign up', login: 'Log in', username: 'Username (for logging in)', usernameHint: '2–20 characters: letters, numbers, 中文, no spaces', password2: 'Password again', password: 'Password (6+ characters)',
+      regHint: 'First time? After signing up you stay logged in on this phone.', loginHint: 'Already signed up? Log in with your username and password.',
       forgotHint: 'Forgot your password? Ask Xuan Er to reset it.',
-      name_required: 'Please enter your name', bad_email: 'That email looks wrong', password_short: 'Password needs 6+ characters', email_taken: 'This email is already registered — please log in',
-      trip_full: 'The trip is full — ask Xuan Er', bad_login: 'Wrong email or password', too_many_tries: 'Too many tries — wait 10 minutes',
+      name_required: 'Please enter your name', bad_username: 'Username needs 2–20 letters, numbers or _ . - (no spaces)', password_short: 'Password needs 6+ characters', username_taken: 'That username is taken — pick another or log in',
+      trip_full: 'The trip is full — ask Xuan Er', bad_login: 'Wrong username or password', too_many_tries: 'Too many tries — wait 10 minutes',
       bad_password: 'Current password is wrong', forgotCur: 'Forgot your current password? Ask Xuan Er to reset it.',
       backup: 'Backup', backupHint: 'Save everything to your phone. The free database expires after ~30 days, so back up after the trip.',
       expAll: 'Everything (JSON)', expCsv: 'Expenses (Excel CSV)', admin_only: 'Only the admin can do this', cannot_delete_self: 'You cannot remove yourself',
@@ -172,8 +172,8 @@
       return json;
     };
     return {
-      register: (name, email, password) => call('POST', '/api/auth/register', { name, email, password }),
-      login: (email, password) => call('POST', '/api/auth/login', { email, password }),
+      register: (username, password) => call('POST', '/api/auth/register', { username, password }),
+      login: (username, password) => call('POST', '/api/auth/login', { username, password }),
       logout: () => call('POST', '/api/auth/logout'),
       setName: (name) => call('PUT', '/api/me', { name }),
       changePassword: (currentPassword, newPassword) => call('PUT', '/api/me/password', { currentPassword, newPassword }),
@@ -219,19 +219,18 @@
     const authed = (fn) => (...a) => (me() ? fn(...a) : no('not_logged_in', 401));
     const adminOnly = (fn) => authed((...a) => (me().admin ? fn(...a) : no('admin_only', 403)));
     return {
-      register: (name, email, password) => {
-        email = email.trim().toLowerCase(); name = name.trim();
-        if (!name) return no('name_required', 400);
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return no('bad_email', 400);
+      register: (name, password) => {
+        name = name.trim(); const username = name.toLowerCase();
+        if (!/^[\p{L}\p{N}_.-]{2,20}$/u.test(username)) return no('bad_username', 400);
         if (password.length < 6) return no('password_short', 400);
-        if (db.users.some((u) => u.email === email)) return no('email_taken', 409);
+        if (db.users.some((u) => u.username === username)) return no('username_taken', 409);
         if (db.users.length >= Number(db.settings.maxMembers || 5)) return no('trip_full', 403);
-        const u = { id: db.nextUser++, name, email, password, admin: db.users.length === 0, mustChange: false };
+        const u = { id: db.nextUser++, name, username, password, admin: db.users.length === 0, mustChange: false };
         db.users.push(u); commit();
         return ok({ token: newToken(u.id) });
       },
-      login: (email, password) => {
-        const u = db.users.find((x) => x.email === email.trim().toLowerCase());
+      login: (username, password) => {
+        const u = db.users.find((x) => x.username === username.trim().toLowerCase());
         return u && u.password === password ? ok({ token: newToken(u.id) }) : no('bad_login', 401);
       },
       logout: () => { delete db.sessions[session.token]; save(); return ok(); },
@@ -254,11 +253,11 @@
         db.users = db.users.filter((x) => x.id !== uidOf(id)); commit(); return ok();
       }),
       exportAll: adminOnly(() => ok({ exportedAt: new Date().toISOString(), settings: db.settings,
-        members: db.users.map((u) => ({ id: 'u' + u.id, name: u.name, email: u.email, admin: u.admin })), items: db.items })),
+        members: db.users.map((u) => ({ id: 'u' + u.id, name: u.name, username: u.username, admin: u.admin })), items: db.items })),
       state: authed(() => {
         const m = me();
-        const settings = { ...db.settings, members: db.users.map((u) => ({ id: 'u' + u.id, name: u.name, admin: u.admin, ...(m.admin ? { email: u.email } : {}) })) };
-        return ok({ rev: db.rev, items: db.items, settings, me: { id: 'u' + m.id, name: m.name, email: m.email, admin: m.admin, mustChange: m.mustChange } });
+        const settings = { ...db.settings, members: db.users.map((u) => ({ id: 'u' + u.id, name: u.name, admin: u.admin, ...(m.admin ? { username: u.username } : {}) })) };
+        return ok({ rev: db.rev, items: db.items, settings, me: { id: 'u' + m.id, name: m.name, username: m.username, admin: m.admin, mustChange: m.mustChange } });
       }),
       rev: authed(() => ok({ rev: db.rev })),
       add: authed((kind, data) => {
@@ -1238,10 +1237,10 @@
     const extra = document.createElement('div');
     extra.style.marginTop = '18px';
     extra.innerHTML = `
-      <div class="sub" style="margin-bottom:10px">${t('loggedInAs', { n: esc(S.me.name), e: esc(S.me.email) })}${admin ? ' 👑' : ''}</div>
+      <div class="sub" style="margin-bottom:10px">${t('loggedInAs', { n: esc(S.me.name), e: esc(S.me.username) })}${admin ? ' 👑' : ''}</div>
       ${admin ? `<div class="section-h" style="margin-top:4px">👑 ${t('manageMembers')} (${members().length}/${Number(S.settings.maxMembers || 5)})</div>
         ${members().map((m) => `<div class="card"><div class="row">
-          <div class="grow"><div class="title">${esc(m.name)}${m.admin ? ' 👑' : ''}</div><div class="sub">${esc(m.email || '')}</div></div>
+          <div class="grow"><div class="title">${esc(m.name)}${m.admin ? ' 👑' : ''}</div><div class="sub">${m.username ? '@' + esc(m.username) : ''}</div></div>
           ${m.id === session.me ? '' : `<button type="button" class="smallbtn" data-reset="${esc(m.id)}">${t('resetPw')}</button>
             <button type="button" class="smallbtn" data-remove="${esc(m.id)}" style="color:var(--red)">${t('remove')}</button>`}
         </div><div class="note" data-temp="${esc(m.id)}" hidden></div></div>`).join('')}
@@ -1350,9 +1349,9 @@
         <button type="button" class="chip${reg ? '' : ' on'}" data-mode="login">${t('login')}</button>
       </div>
       <form id="authForm">
-        ${reg ? `<div class="field"><label>${t('yourName')}</label><input name="name" autocomplete="nickname" required></div>` : ''}
-        <div class="field"><label>Email</label><input name="email" type="email" autocomplete="email" autocapitalize="none" required></div>
+        <div class="field"><label>${t('username')}</label><input name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="20" required>${reg ? `<div class="sub" style="margin-top:4px">${t('usernameHint')}</div>` : ''}</div>
         <div class="field"><label>${t('password')}</label><input name="password" type="password" autocomplete="${reg ? 'new-password' : 'current-password'}" minlength="6" required></div>
+        ${reg ? `<div class="field"><label>${t('password2')}</label><input name="password2" type="password" autocomplete="new-password" minlength="6" required></div>` : ''}
         <button class="btn primary" style="width:100%">${reg ? t('register') : t('login')}</button>
         <div class="err"></div>
       </form>
@@ -1404,9 +1403,10 @@
       const slow = setTimeout(() => { $('.err').textContent = t('waking'); }, 3000);
       try {
         const v = (n) => (f.elements[n] ? f.elements[n].value : '');
+        if (authMode === 'register' && v('password') !== v('password2')) throw Object.assign(new Error('pw'), { reason: 'pwMismatch' });
         const { token } = authMode === 'register'
-          ? await API.register(v('name'), v('email'), v('password'))
-          : await API.login(v('email'), v('password'));
+          ? await API.register(v('username'), v('password'))
+          : await API.login(v('username'), v('password'));
         session.token = token; store.set('token', token);
         tab = 'plan'; store.set('tab', tab);
         await load();

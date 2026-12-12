@@ -14,7 +14,7 @@ Owner prefers: explanations in **Chinese (中文) with English terms**, tables, 
 - `seed.js` — itinerary (16–24 Dec, HCMC + Phu Quoc), 83 places, packing checklist. Inserted only when DB is empty. Untimed itinerary rows carry `sortTime` to keep sheet order.
 - `public/` — vanilla JS PWA, no build step: `index.html`, `app.js`, `style.css`, `sw.js`, `manifest.webmanifest`, `icons/`.
 - Run locally: `npm install` then `npm start` → http://localhost:3000
-- Local (no `DATABASE_URL`) = test mode: 5 test members are seeded and the app auto-logs in; a 🧪 bar switches member (`/api/dev/*`, only when no DATABASE_URL).
+- Local (no `DATABASE_URL`) = test mode: 5 test members (`test1`..`test5` / `test123`) are seeded and the app auto-logs in; a 🧪 bar switches member (`/api/dev/*`, only when no DATABASE_URL). `NO_TEST_USERS=1` skips them to try the real first-sign-up flow.
 
 ## Features (done + tested)
 | Tab | What |
@@ -30,14 +30,14 @@ Owner prefers: explanations in **Chinese (中文) with English terms**, tables, 
 - Delete uses two-tap confirm (no `confirm()`).
 
 ## Auth (decided by owner — don't change without asking)
-- Open registration via shared link: name + any email + password (6+). No email verification, no invite code.
+- Open registration via shared link: **username** (2–20 letters/numbers/中文, case-insensitive, stored lowercase) + password (6+). No email at all (owner decided 13 Dec 2026), no invite code. Display name = username at first, changeable in Settings.
 - **First person to register = admin 👑.** Member cap `maxMembers` (default 5), admin can change.
 - Stays logged in: session token in localStorage (`token`), `Authorization: Bearer`.
 - Passwords hashed with Node `crypto.scrypt`. Login lockout: 8 wrong tries → 10 min.
 - **Forgot password = admin resets** (Settings → member → 重设密码 → temp password `trip-123456`);
-  user must set a new password after logging in (`must_change`). No email sending
+  user must set a new password after logging in (`must_change`). No email anywhere
   (Render free tier blocks SMTP; Brevo HTTP API was considered and rejected).
-- Admin only: see emails, reset passwords, remove members, export backup.
+- Admin only: see usernames, reset passwords, remove members, export backup.
 - Member ids are `u<userId>`; expenses/checklists store these ids.
 
 ## Backup

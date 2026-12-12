@@ -1,5 +1,5 @@
 // Vietnam Trip App — Express + Postgres backend
-// 越南旅行 App 后端：email + 密码注册登录，注册的人自动成为成员，第一个注册的是管理员
+// 越南旅行 App 后端：用户名 + 密码注册登录（不用 email），注册的人自动成为成员，第一个注册的是管理员
 const express = require('express');
 const fs = require('fs');
 const path = require('path');
@@ -9,6 +9,7 @@ const seed = require('./seed');
 const PORT = process.env.PORT || 3000;
 const KINDS = ['itinerary', 'expense', 'place', 'checklist', 'payment'];
 const DEV = !process.env.DATABASE_URL; // local testing: in-memory DB + quick login as test members
+const DEV_USERS = DEV && !process.env.NO_TEST_USERS; // NO_TEST_USERS=1 → local test of the real sign-up flow (no test members, no auto-login)
 
 // ---------- database ----------
 let pool;
@@ -41,7 +42,7 @@ async function initDb() {
   await q(`CREATE TABLE IF NOT EXISTS users (
     id SERIAL PRIMARY KEY,
     name TEXT NOT NULL,
-    email TEXT NOT NULL UNIQUE,
+    username TEXT NOT NULL UNIQUE,
     pass_hash TEXT NOT NULL,
     admin BOOLEAN NOT NULL DEFAULT FALSE,
     must_change BOOLEAN NOT NULL DEFAULT FALSE,
@@ -68,14 +69,14 @@ async function initDb() {
       await q('INSERT INTO items (kind, data, updated_by) VALUES ($1, $2, $3)', [item.kind, JSON.stringify(item.data), 'seed']);
     }
     console.log(`🌱 Seeded ${seed.items.length} items`);
-    if (DEV) {
+    if (DEV_USERS) {
       // 本地测试：预设 5 个测试成员，不用每次注册（正式上线时不会有）
       const names = ['Xuan Er', '朋友A', '朋友B', '朋友C', '朋友D'];
       for (let i = 0; i < names.length; i++) {
-        await q('INSERT INTO users (name, email, pass_hash, admin) VALUES ($1, $2, $3, $4)',
-          [names[i], `test${i + 1}@test.local`, hashPassword('test123'), i === 0]);
+        await q('INSERT INTO users (name, username, pass_hash, admin) VALUES ($1, $2, $3, $4)',
+          [names[i], `test${i + 1}`, hashPassword('test123'), i === 0]);
       }
-      console.log('🧪 Test members: test1..5@test.local / test123');
+      console.log('🧪 Test members: test1..test5 / test123');
       await seedDevBills();
     }
   }
@@ -143,14 +144,14 @@ async function newSession(userId) {
 const tempPassword = () => `trip-${crypto.randomInt(100000, 999999)}`;
 const memberId = (u) => `u${u.id}`;
 
-// simple brute-force guard for login: 8 wrong tries per email → wait 10 minutes
+// simple brute-force guard for login: 8 wrong tries per username → wait 10 minutes
 const fails = new Map();
-const isLocked = (email) => { const f = fails.get(email); return f && f.count >= 8 && Date.now() < f.until; };
-const addFail = (email) => {
-  const f = fails.get(email) || { count: 0, until: 0 };
+const isLocked = (key) => { const f = fails.get(key); return f && f.count >= 8 && Date.now() < f.until; };
+const addFail = (key) => {
+  const f = fails.get(key) || { count: 0, until: 0 };
   if (Date.now() > f.until) f.count = 0;
   f.count++; f.until = Date.now() + 10 * 60 * 1000;
-  fails.set(email, f);
+  fails.set(key, f);
 };
 
 // ---------- app ----------
@@ -161,8 +162,9 @@ app.use(express.json({ limit: '3mb' }));
 app.get('/healthz', (_req, res) => res.send('ok'));
 
 const clean = (s, max = 500) => String(s ?? '').trim().slice(0, max);
-const normEmail = (e) => clean(e, 120).toLowerCase();
-const validEmail = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
+// username: 2–20 letters/numbers (中文 OK) or _ . -, case-insensitive (stored lowercase)
+const normUser = (u) => clean(u, 40).toLowerCase();
+const validUser = (u) => /^[\p{L}\p{N}_.-]{2,20}$/u.test(u);
 function validate(kind, data) {
   if (!KINDS.includes(kind)) throw new Error('bad kind');
   if (typeof data !== 'object' || data === null || Array.isArray(data)) throw new Error('bad data');
@@ -226,36 +228,35 @@ function checkPayment(data, me, prev) {
 
 // ----- auth (no login needed) -----
 app.post('/api/auth/register', wrap(async (req, res) => {
-  const name = clean(req.body.name, 40);
-  const email = normEmail(req.body.email);
+  const username = normUser(req.body.username);
+  const name = clean(req.body.name, 40) || clean(req.body.username, 40); // display name, changeable in Settings
   const password = String(req.body.password || '');
-  if (!name) return fail(res, 400, 'name_required');
-  if (!validEmail(email)) return fail(res, 400, 'bad_email');
+  if (!validUser(username)) return fail(res, 400, 'bad_username');
   if (password.length < 6) return fail(res, 400, 'password_short');
-  if ((await q('SELECT id FROM users WHERE email = $1', [email])).rows.length) return fail(res, 409, 'email_taken');
+  if ((await q('SELECT id FROM users WHERE username = $1', [username])).rows.length) return fail(res, 409, 'username_taken');
   const count = Number((await q('SELECT COUNT(*) AS n FROM users')).rows[0].n);
   const max = Number(await getSetting('maxMembers', 5));
   if (count >= max) return fail(res, 403, 'trip_full');
   const admin = count === 0; // first person to register = admin
   const { rows } = await q(
-    'INSERT INTO users (name, email, pass_hash, admin) VALUES ($1, $2, $3, $4) RETURNING id',
-    [name, email, hashPassword(password), admin]
+    'INSERT INTO users (name, username, pass_hash, admin) VALUES ($1, $2, $3, $4) RETURNING id',
+    [name, username, hashPassword(password), admin]
   );
   await bump();
   res.json({ token: await newSession(rows[0].id) });
 }));
 
 app.post('/api/auth/login', wrap(async (req, res) => {
-  const email = normEmail(req.body.email);
-  if (isLocked(email)) return fail(res, 429, 'too_many_tries');
-  const u = (await q('SELECT * FROM users WHERE email = $1', [email])).rows[0];
-  if (!u || !checkPassword(String(req.body.password || ''), u.pass_hash)) { addFail(email); return fail(res, 401, 'bad_login'); }
-  fails.delete(email);
+  const username = normUser(req.body.username);
+  if (isLocked(username)) return fail(res, 429, 'too_many_tries');
+  const u = (await q('SELECT * FROM users WHERE username = $1', [username])).rows[0];
+  if (!u || !checkPassword(String(req.body.password || ''), u.pass_hash)) { addFail(username); return fail(res, 401, 'bad_login'); }
+  fails.delete(username);
   res.json({ token: await newSession(u.id) });
 }));
 
 // ----- local testing only: switch between test members without a password -----
-if (DEV) {
+if (DEV_USERS) {
   app.get('/api/dev/users', wrap(async (_req, res) => {
     res.json({ users: (await q('SELECT id, name FROM users ORDER BY id')).rows.map((u) => ({ id: memberId(u), name: u.name })) });
   }));
@@ -330,8 +331,8 @@ app.get('/api/admin/export', adminOnly, wrap(async (_req, res) => {
   const items = (await q('SELECT id, kind, data, updated_by, created_at, updated_at FROM items ORDER BY id')).rows;
   const settings = {};
   for (const r of (await q('SELECT key, value FROM settings')).rows) settings[r.key] = r.value;
-  const members = (await q('SELECT id, name, email, admin, created_at FROM users ORDER BY id')).rows
-    .map((u) => ({ id: memberId(u), name: u.name, email: u.email, admin: u.admin, joined: u.created_at }));
+  const members = (await q('SELECT id, name, username, admin, created_at FROM users ORDER BY id')).rows
+    .map((u) => ({ id: memberId(u), name: u.name, username: u.username, admin: u.admin, joined: u.created_at }));
   res.json({ exportedAt: new Date().toISOString(), settings, members, items: visibleItems(items, _req.me) });
 }));
 
@@ -342,15 +343,15 @@ app.get('/api/state', wrap(async (req, res) => {
   const items = visibleItems((await q('SELECT id, kind, data, updated_by, updated_at FROM items ORDER BY id')).rows, req.me);
   const settings = {};
   for (const r of (await q('SELECT key, value FROM settings')).rows) settings[r.key] = r.value;
-  const users = (await q('SELECT id, name, email, admin FROM users ORDER BY id')).rows;
-  // everyone sees names; only the admin sees emails
+  const users = (await q('SELECT id, name, username, admin FROM users ORDER BY id')).rows;
+  // everyone sees names; only the admin sees login usernames
   settings.members = users.map((u) => ({
-    id: memberId(u), name: u.name, admin: u.admin, ...(req.me.admin ? { email: u.email } : {}),
+    id: memberId(u), name: u.name, admin: u.admin, ...(req.me.admin ? { username: u.username } : {}),
   }));
   res.json({
     rev: await getRev(), items, settings,
-    me: { id: memberId(req.me), name: req.me.name, email: req.me.email, admin: req.me.admin, mustChange: req.me.must_change },
-    dev: DEV,
+    me: { id: memberId(req.me), name: req.me.name, username: req.me.username, admin: req.me.admin, mustChange: req.me.must_change },
+    dev: DEV_USERS,
   });
 }));
 
