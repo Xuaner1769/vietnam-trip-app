@@ -60,7 +60,6 @@
       not_in_bill: '你不在这张单里', only_receiver_confirms: '只有收钱的人可以确认', not_your_payment: '只能记录跟自己有关的还钱', bad_photo: '照片格式不对',
       c_food: '吃', c_transport: '交通', c_hotel: '住宿', c_ticket: '门票', c_shopping: '购物', c_other: '其他',
       devMode: '🧪 测试模式（不用注册）· 我是',
-      amountOpt: '金额（可以之后再填）', amountHint: '各点各的可以不填，会用大家认领的加起来', noAmount: '金额待填', tentative: '已填合计（暂定）',
     },
     en: {
       plan: 'Plan', money: 'Money', places: 'Places', list: 'Checklist',
@@ -108,7 +107,6 @@
       not_in_bill: 'You are not on this bill', only_receiver_confirms: 'Only the person receiving can confirm', not_your_payment: 'You can only record your own payments', bad_photo: 'Bad photo',
       c_food: 'Food', c_transport: 'Transport', c_hotel: 'Hotel', c_ticket: 'Tickets', c_shopping: 'Shopping', c_other: 'Other',
       devMode: '🧪 Test mode (no sign-up) · I am',
-      amountOpt: 'Amount (can fill in later)', amountHint: 'For "each pays own", leave empty to use the sum of claims', noAmount: 'Amount TBD', tentative: 'sum so far (tentative)',
     },
   };
   let lang = store.get('lang', 'zh');
@@ -449,18 +447,15 @@
 
   function shareInfo(e) {
     const d = e.data;
-    let T = Number(d.amount) || 0;
-    if (d.private) return { shares: { [d.owner]: T }, pending: [], complete: true, total: T };
+    const T = Number(d.amount) || 0;
+    if (d.private) return { shares: { [d.owner]: T }, pending: [], complete: true };
     const split = (d.splitAmong || []).filter((id) => members().some((m) => m.id === id));
     const shares = Object.fromEntries(split.map((id) => [id, 0]));
-    if (!split.length) return { shares, pending: [], complete: true, total: T };
-    const equal = () => { for (const id of split) shares[id] = T / split.length; return { shares, pending: [], complete: T > 0, total: T, noAmount: !(T > 0) }; };
+    if (!split.length) return { shares, pending: [], complete: true };
+    const equal = () => { for (const id of split) shares[id] = T / split.length; return { shares, pending: [], complete: true }; };
     if (d.mode !== 'claim') return equal();
     const claims = d.claims || {};
     const sharedTotal = (d.shared || []).reduce((s, x) => s + (Number(x.amount) || 0), 0);
-    // 没填总额：总额 = 大家认领的 + 共享的（不加服务费 / 税）
-    const noAmount = !(T > 0);
-    if (noAmount) T = split.reduce((s, id) => s + (claims[id] ? Number(claims[id].amount) || 0 : 0), 0) + sharedTotal;
     const sharedEach = sharedTotal / split.length;
     const base = (id) => (claims[id] ? Number(claims[id].amount) || 0 : 0);
     const pending = split.filter((id) => !claims[id]);
@@ -469,13 +464,13 @@
       if (B <= 0) return equal();
       const f = T / B; // 服务费、税按比例
       for (const id of split) shares[id] = f * (base(id) + sharedEach);
-      return { shares, pending, complete: true, factor: f, base: B, total: T, noAmount };
+      return { shares, pending, complete: true, factor: f, base: B };
     }
     // 还有人没填：先把剩下的钱暂时算在没填的人身上
     const assigned = split.reduce((s, id) => s + base(id), 0) + sharedTotal;
     const rest = Math.max(0, T - assigned);
     for (const id of split) shares[id] = base(id) + sharedEach + (pending.includes(id) ? rest / pending.length : 0);
-    return { shares, pending, complete: false, total: T, noAmount };
+    return { shares, pending, complete: false };
   }
 
   const groupExpenses = () => items('expense').filter((e) => !e.data.private);
@@ -488,9 +483,9 @@
     let total = 0;
     for (const e of groupExpenses()) {
       if (!(e.data.paidBy in bal)) continue;
-      const { shares, total: T } = shareInfo(e);
-      if (!Object.keys(shares).length || !(T > 0)) continue;
-      const amt = toMYR(T, e.data.currency);
+      const { shares } = shareInfo(e);
+      if (!Object.keys(shares).length) continue;
+      const amt = toMYR(Number(e.data.amount) || 0, e.data.currency);
       total += amt;
       bal[e.data.paidBy] += amt;
       for (const [id, v] of Object.entries(shares)) if (id in bal) bal[id] -= toMYR(v, e.data.currency);
@@ -582,8 +577,8 @@
       ${e.data.receipt ? `<img class="thumb" data-photo="${e.data.receipt}" alt="">` : `<div class="emoji">${EXP_CAT[e.data.category] || '⭐'}</div>`}
       <div class="grow"><div class="title">${esc(e.data.title)}</div>
         <div class="sub">${e.data.private ? '🔒 ' + t('privateTag') : `${esc(memberName(e.data.paidBy))} ${t('paid')} · ${e.data.mode === 'claim' ? `🧾 ${t('claimed', { a: claimed, b: n })}` : t('split', { n })}`} · ${esc(fmtDate(e.data.date))}</div></div>
-      <div class="amt"><div class="big">${info.noAmount && !(info.total > 0) ? `<span class="pill">${t('noAmount')}</span>` : fmtMoney(info.total, e.data.currency)}${info.noAmount ? `<div class="sub">${t('tentative')}</div>` : ''}</div>
-        ${e.data.currency === 'VND' && info.total > 0 ? `<div class="sub">≈ ${rm(toMYR(info.total, 'VND'))}</div>` : ''}
+      <div class="amt"><div class="big">${fmtMoney(e.data.amount, e.data.currency)}</div>
+        ${e.data.currency === 'VND' ? `<div class="sub">≈ ${rm(toMYR(e.data.amount, 'VND'))}</div>` : ''}
         ${!e.data.private && myShare != null ? `<div class="sub">${t('myPart')} ${fmtMoney(myShare, e.data.currency)}${info.complete ? '' : '*'}</div>` : ''}</div>
     </div></div>`;
   }
@@ -603,7 +598,7 @@
     let paidOut = 0;
     for (const e of items('expense')) {
       const s = shareInfo(e).shares[session.me];
-      if (!e.data.private && e.data.paidBy === session.me) paidOut += toMYR(shareInfo(e).total || 0, e.data.currency);
+      if (!e.data.private && e.data.paidBy === session.me) paidOut += toMYR(Number(e.data.amount) || 0, e.data.currency);
       if (s == null || (e.data.private && e.data.owner !== session.me)) continue;
       rows.push({ e, myr: toMYR(s, e.data.currency) });
     }
@@ -640,7 +635,7 @@
     const d = e ? e.data : preset;
     const fields = [
       { name: 'title', label: t('title'), required: true, placeholder: t('expTitleHint') },
-      { name: 'amount', label: t('amountOpt'), type: 'number', placeholder: t('amountHint') },
+      { name: 'amount', label: t('amount'), type: 'number', required: true },
       { name: 'currency', label: t('currency'), type: 'select', default: 'VND', options: [{ value: 'VND', label: 'VND ₫' }, { value: 'MYR', label: 'MYR RM' }] },
       { name: 'category', label: t('category'), type: 'select', default: 'food', options: Object.keys(EXP_CAT).map((k) => ({ value: k, label: EXP_CAT[k] + ' ' + t('c_' + k) })) },
       { name: 'scope', label: t('scope'), type: 'select', default: d.private ? 'private' : 'group', options: [{ value: 'group', label: '👥 ' + t('scopeGroup') }, { value: 'private', label: '🔒 ' + t('scopePrivate') }] },
@@ -652,11 +647,11 @@
     ];
     openForm({
       title: e ? t('edit') : t('newExpense'),
-      values: { ...d, amount: Number(d.amount) > 0 ? d.amount : '', scope: d.private ? 'private' : 'group' },
+      values: { ...d, scope: d.private ? 'private' : 'group' },
       fields,
       onSave: (v) => {
         const priv = v.scope === 'private';
-        if (!v.title || (!priv && !v.splitAmong.length)) { toast('⚠️ ' + t('title') + ' / ' + t('splitAmong')); return false; }
+        if (!v.title || !(v.amount > 0) || (!priv && !v.splitAmong.length)) { toast('⚠️ ' + t('amount') + ' / ' + t('splitAmong')); return false; }
         const file = v.receipt;
         const out = { ...(e ? e.data : {}), title: v.title, amount: v.amount, currency: v.currency, category: v.category, date: v.date };
         delete out.scope;
@@ -701,7 +696,7 @@
         ${(d.shared || []).map((s) => `<div class="settle"><span>🍽️</span><span class="grow sub">${t('sharedDish')} ${esc(s.expr || '')}（${esc(memberName(s.by))}）</span>
             <span class="amt">${fmtMoney(s.amount, cur)}</span>
             <button type="button" class="smallbtn" data-unshare="${esc(s.id)}">✕</button></div>`).join('')}
-        ${d.mode === 'claim' && info.complete && info.factor && Math.abs(info.factor - 1) > 0.0005 ? `<div class="sub" style="margin-top:6px">${t('factorHint', { f: ((info.factor - 1) * 100).toFixed(1) })}</div>` : ''}
+        ${d.mode === 'claim' && info.complete && info.factor ? `<div class="sub" style="margin-top:6px">${t('factorHint', { f: ((info.factor - 1) * 100).toFixed(1) })}</div>` : ''}
         ${d.mode === 'claim' && !info.complete ? `<div class="sub" style="margin-top:6px">* ${t('tempHint')}</div>` : ''}
       </div>
       ${d.mode === 'claim' && (d.splitAmong || []).includes(session.me) ? `<button type="button" class="btn primary" style="width:100%" data-claim-one>🧮 ${t('claimMine')}</button>` : ''}`}`;
@@ -805,7 +800,7 @@
       const done = n - info.pending.length;
       return `<div class="slide">
         ${e.data.receipt ? `<img data-photo="${e.data.receipt}" data-zoom="${e.data.receipt}" alt="">` : `<div class="noreceipt">${EXP_CAT[e.data.category] || '🧾'}<br><span class="sub">${t('noReceipt')}</span></div>`}
-        <div class="cap"><b>${esc(e.data.title)}</b> · ${Number(e.data.amount) > 0 ? fmtMoney(e.data.amount, e.data.currency) : t('noAmount')}<br>
+        <div class="cap"><b>${esc(e.data.title)}</b> · ${fmtMoney(e.data.amount, e.data.currency)}<br>
           <span class="sub">${esc(memberName(e.data.paidBy))} ${t('paid')} · ${t('claimed', { a: done, b: n })}${info.pending.length ? ' · ' + t('waitFor', { n: info.pending.map(memberName).map(esc).join('、') }) : ''}</span></div>
       </div>`;
     };
