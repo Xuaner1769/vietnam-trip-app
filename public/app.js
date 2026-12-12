@@ -60,6 +60,7 @@
       not_in_bill: '你不在这张单里', only_receiver_confirms: '只有收钱的人可以确认', not_your_payment: '只能记录跟自己有关的还钱', bad_photo: '照片格式不对',
       c_food: '吃', c_transport: '交通', c_hotel: '住宿', c_ticket: '门票', c_shopping: '购物', c_other: '其他',
       devMode: '🧪 测试模式（不用注册）· 我是',
+      notDoneYet: '还有单没填完，等大家填好才算得出谁欠谁', settleNote: '金额是暂时的，等上面的人填完才准',
     },
     en: {
       plan: 'Plan', money: 'Money', places: 'Places', list: 'Checklist',
@@ -107,6 +108,7 @@
       not_in_bill: 'You are not on this bill', only_receiver_confirms: 'Only the person receiving can confirm', not_your_payment: 'You can only record your own payments', bad_photo: 'Bad photo',
       c_food: 'Food', c_transport: 'Transport', c_hotel: 'Hotel', c_ticket: 'Tickets', c_shopping: 'Shopping', c_other: 'Other',
       devMode: '🧪 Test mode (no sign-up) · I am',
+      notDoneYet: 'Some bills are not filled in yet — settle up after everyone fills in', settleNote: 'Amounts are temporary until everyone above fills in',
     },
   };
   let lang = store.get('lang', 'zh');
@@ -548,7 +550,7 @@
       </div>
       <div class="section-h">🌙 ${t('tonight')}</div>
       <div class="card">
-        ${waiting.length ? `<div class="warnbox">⚠️ ${waiting.map((e) => `${esc(e.data.title)}：${t('waitFor', { n: shareInfo(e).pending.map(memberName).map(esc).join('、') })}`).join('<br>')}</div>` : ''}
+        ${waiting.length ? `<div class="warnbox">⚠️ ${waiting.map((e) => `${esc(e.data.title)}：${t('waitFor', { n: shareInfo(e).pending.map(memberName).map(esc).join('、') })}`).join('<br>')}${st.length ? `<br><span class="sub">${t('settleNote')}</span>` : ''}</div>` : ''}
         ${st.map((s) => {
           const hasPend = pend.some((p) => p.data.from === s.from && p.data.to === s.to);
           return `<div class="settle">
@@ -560,7 +562,7 @@
           </div>`;
         }).join('')}
         ${pend.map(pendRow).join('')}
-        ${!st.length && !pend.length ? `<div class="sub" style="text-align:center;padding:6px">${t('allSettled')}</div>` : ''}
+        ${!st.length && !pend.length ? `<div class="sub" style="text-align:center;padding:6px">${waiting.length ? t('notDoneYet') : t('allSettled')}</div>` : ''}
       </div>
       <div class="section-h">${t('expenses')}</div>
       ${list.length ? list.map(expenseCard).join('') : `<div class="empty">${t('noExpenses')}</div>`}
