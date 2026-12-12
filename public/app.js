@@ -23,7 +23,7 @@
       changePhoto: '换一张', addPhoto: '拍照 / 选单据照片', back: '上一步', next: '下一步', equalHint: '{n} 人平分，每人 {x}', claimHint: '每个人自己看单据，填自己的金额（含税），填了才算',
       privateHint: '只有你自己看得到，不用分', needTitle: '请填标题', needAmount: '请填金额', needPeople: '至少选一个人', changeMine: '改我的部分',
       plan: '行程', money: '分账', places: '地点', list: '清单',
-      day: '第{n}天', today: '今天', add: '新增', edit: '编辑', save: '保存', cancel: '取消', del: '删除',
+      day: '第{n}天', planCount: '{n} 个安排', today: '今天', add: '新增', edit: '编辑', save: '保存', cancel: '取消', del: '删除',
       confirmDel: '确定删除？', title: '标题', date: '日期', time: '时间', city: '城市', note: '备注',
       amount: '金额', currency: '币种', paidBy: '谁付的', splitAmong: '谁要分', total: '总花费',
       myBalance: '我的结余', settleUp: '谁要给谁钱', allSettled: '大家都清了 🎉', expenses: '账单记录',
@@ -80,7 +80,7 @@
       changePhoto: 'Change', addPhoto: 'Take / pick receipt photo', back: 'Back', next: 'Next', equalHint: '{n} people, {x} each', claimHint: 'Everyone checks the receipt and enters their own amount (incl. tax)',
       privateHint: 'Only you can see it, no split', needTitle: 'Title needed', needAmount: 'Amount needed', needPeople: 'Pick at least one person', changeMine: 'Change my part',
       plan: 'Plan', money: 'Money', places: 'Places', list: 'Checklist',
-      day: 'Day {n}', today: 'Today', add: 'Add', edit: 'Edit', save: 'Save', cancel: 'Cancel', del: 'Delete',
+      day: 'Day {n}', planCount: '{n} stops', today: 'Today', add: 'Add', edit: 'Edit', save: 'Save', cancel: 'Cancel', del: 'Delete',
       confirmDel: 'Delete this?', title: 'Title', date: 'Date', time: 'Time', city: 'City', note: 'Notes',
       amount: 'Amount', currency: 'Currency', paidBy: 'Paid by', splitAmong: 'Split between', total: 'Total spent',
       myBalance: 'My balance', settleUp: 'Settle up', allSettled: 'All settled 🎉', expenses: 'Expenses',
@@ -134,7 +134,7 @@
 
   // ---------- utils ----------
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const linkify = (s) => esc(s).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
+  const linkify = (s) => esc(s).replace(/(https?:\/\/[^\s<（）()，。；]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
   const $ = (sel, el = document) => el.querySelector(sel);
   const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
   const fmtDate = (s) => {
@@ -419,32 +419,93 @@
   const catMeta = { food: '🍜', sight: '📍', trip: '🚌', shop: '🛍️', other: '⭐' };
 
   // ---------- views ----------
-  function viewPlan() {
+  // 行程：时间轴 timeline，一次看一天，顶部日期切换
+  let planDay = store.get('planDay', null);
+  const PLAN_TAG = /^(早餐|午餐|晚餐|宵夜|日落前|饭后|中午|傍晚)\s*[·:：]\s*/;
+  const planKind = (d) => {
+    const s = d.title + ' ' + (d.note || '');
+    if (/✈️|^飞|飞胡志明|飞富国岛|打道回府/.test(d.title)) return 'flight';
+    if (/airbnb|check ?in|check ?out|入住/i.test(d.title)) return 'home';
+    if (/早餐|午餐|晚餐|宵夜|coffee|咖啡|phở|pho |米粉|豆花|冰沙|火锅|pizza|bánh|banh|bún|cuisine|螃蟹|法棍|restaurant/i.test(s) && !/教堂|church|market|市场/i.test(d.title)) return 'food';
+    if (/洗头|barber/i.test(d.title)) return 'spa';
+    if (/^(起床|休息)/.test(d.title)) return 'rest';
+    if (/买|mart|shop|center|手信|伴手礼|garmentory|playground|souvenir|maison|lamay|select/i.test(d.title)) return 'shop';
+    return 'sight';
+  };
+  const PLAN_ICO = { flight: '✈️', home: '🏠', food: '🍜', spa: '💆', rest: '😴', shop: '🛍️', sight: '📍' };
+  const CITY_ZH = { HCMC: '胡志明', 'Phu Quoc': '富国岛', KL: '吉隆坡', JB: '新山' };
+  const cityLabel = (c) => lang === 'zh' ? c.split(/\s*→\s*/).map((x) => CITY_ZH[x] ? `${CITY_ZH[x]}` : x).join(' → ') : c;
+
+  function planDays() {
     const list = items('itinerary').slice().sort((a, b) =>
       (a.data.date + (a.data.time || a.data.sortTime || '00:00')).localeCompare(b.data.date + (b.data.time || b.data.sortTime || '00:00')) || a.id - b.id);
-    if (!list.length) return `<div class="empty">✈️<br>${t('newPlan')}</div>`;
     const days = [];
     for (const it of list) {
       let d = days[days.length - 1];
       if (!d || d.date !== it.data.date) days.push(d = { date: it.data.date, items: [] });
       d.items.push(it);
     }
-    const first = new Date(days[0].date + 'T00:00:00');
+    return days;
+  }
+  function curPlanDay(days) {
+    const ds = days.map((d) => d.date);
+    if (planDay && ds.includes(planDay)) return planDay;
+    return ds.includes(todayStr()) ? todayStr() : ds[0];
+  }
+
+  function viewPlan() {
+    const days = planDays();
+    if (!days.length) return `<div class="empty">✈️<br>${t('newPlan')}</div>`;
+    const sel = curPlanDay(days);
     const today = todayStr();
-    return days.map((d) => {
-      const n = Math.round((new Date(d.date + 'T00:00:00') - first) / 86400000) + 1;
-      const cities = [...new Set(d.items.map((i) => i.data.city).filter(Boolean))].join(' · ');
-      return `<div class="day${d.date === today ? ' today' : ''}" ${d.date === today ? 'id="today"' : ''}>
-        <div class="day-h"><span class="n">${d.date === today ? t('today') : t('day', { n })}</span>
-          <span class="d">${esc(fmtDate(d.date))}</span><span class="c">${esc(cities)}</span></div>
-        ${d.items.map((it) => `<div class="card tap" data-edit="${it.id}">
-          <div class="row">
-            ${it.data.time ? `<div class="time">${esc(it.data.time)}</div>` : ''}
-            <div class="grow"><div class="title">${esc(it.data.title)}</div>
-              ${it.data.note ? `<div class="note">${linkify(it.data.note)}</div>` : ''}</div>
-          </div></div>`).join('')}
-      </div>`;
-    }).join('');
+    const first = new Date(days[0].date + 'T00:00:00');
+    const idx = days.findIndex((d) => d.date === sel);
+    const day = days[idx];
+    const dt = new Date(sel + 'T00:00:00');
+    const n = Math.round((dt - first) / 86400000) + 1;
+    const wk = (s) => new Date(s + 'T00:00:00').toLocaleDateString(lang === 'zh' ? 'zh-CN' : 'en-GB', { weekday: 'short' }).replace('周', '');
+    const chips = days.map((d) => `<button class="pchip${d.date === sel ? ' on' : ''}${d.date === today ? ' today' : ''}" data-pday="${d.date}">
+        <small>${esc(wk(d.date))}</small><b>${Number(d.date.slice(8))}</b></button>`).join('');
+    const notes = day.items.filter((i) => /提醒/.test(i.data.title));
+    const rows = day.items.filter((i) => !/提醒/.test(i.data.title));
+    const cities = [...new Set(day.items.map((i) => i.data.city).filter(Boolean))];
+    // where we sleep: latest check-in on or before this day
+    const stay = items('itinerary').filter((i) => /check ?in|入住/i.test(i.data.title) && i.data.date <= sel)
+      .sort((a, b) => (a.data.date + (a.data.time || '')).localeCompare(b.data.date + (b.data.time || ''))).pop();
+    const stayTxt = stay && stay.data.note ? stay.data.note.split(/[,，（(]/)[0].trim() : '';
+    const dateTxt = dt.toLocaleDateString(lang === 'zh' ? 'zh-CN' : 'en-GB', { month: 'long', day: 'numeric', weekday: 'short' });
+    const now = new Date(); const nowHM = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    let nowId = null;
+    if (sel === today) for (const r of rows) if ((r.data.time || r.data.sortTime) && (r.data.time || r.data.sortTime) <= nowHM) nowId = r.id;
+    return `<div class="plan">
+      <div class="pchips">${chips}</div>
+      <section class="phero">
+        <div class="plbl">${esc(sel === today ? t('today') : t('day', { n }))} · ${esc([...new Set(cities.flatMap((c) => c.split(/\s*→\s*/)))].map(cityLabel).join(' → '))}</div>
+        <h2>${esc(dateTxt)}</h2>
+        <div class="pmeta">${stayTxt ? `🏠 ${esc(stayTxt)} · ` : ''}${t('planCount', { n: rows.length })}</div>
+      </section>
+      ${notes.map((i) => `<div class="pwarn tap" data-edit="${i.id}">⚠️ ${linkify(i.data.note || '')}</div>`).join('')}
+      <ol class="ptl">${rows.map((it) => {
+        const d = it.data; const k = planKind(d);
+        const m = d.title.match(PLAN_TAG);
+        const title = d.title.replace(PLAN_TAG, '').replace(/^(✈️|🎆|⚠️)\s*/, '');
+        const grab = /坐\s*Grab\s*去/i.test(d.note || '');
+        const note = (d.note || '').replace(/[；;，,]?\s*坐\s*Grab\s*去/i, '').replace(/^[；;，,\s]+/, '').trim();
+        return `<li class="pk-${k}${it.id === nowId ? ' now' : ''}">
+          <div class="pt">${esc(d.time || '')}</div>
+          <div class="pdot">${PLAN_ICO[k]}</div>
+          <div class="pc tap" data-edit="${it.id}">
+            ${m ? `<span class="ptag">${esc(m[1])}</span>` : ''}
+            <div class="pti">${esc(title)}</div>
+            ${note ? `<div class="pn">${linkify(note)}</div>` : ''}
+            ${grab ? `<span class="pgrab">🚕 Grab</span>` : ''}
+          </div></li>`;
+      }).join('')}</ol>
+      <div class="pnav">
+        ${idx > 0 ? `<button data-pday="${days[idx - 1].date}">‹ ${esc(fmtDate(days[idx - 1].date))}</button>` : '<span></span>'}
+        ${idx < days.length - 1 ? `<button data-pday="${days[idx + 1].date}">${esc(fmtDate(days[idx + 1].date))} ›</button>` : '<span></span>'}
+      </div>
+    </div>`;
   }
 
   function editPlan(it) {
@@ -454,7 +515,7 @@
       values: d,
       fields: [
         { name: 'title', label: t('title'), required: true },
-        { name: 'date', label: t('date'), type: 'date', default: d.date || lastPlanDate() },
+        { name: 'date', label: t('date'), type: 'date', default: d.date || planDay || lastPlanDate() },
         { name: 'time', label: t('time'), type: 'time' },
         { name: 'city', label: t('city'), placeholder: 'HCMC / Phu Quoc' },
         { name: 'note', label: t('note'), type: 'textarea', placeholder: 'Flight VJ123, booking no., address…' },
@@ -1388,6 +1449,18 @@
     const byId = (id) => S.items.find((i) => i.id === Number(id));
     const editors = { plan: editPlan, money: viewExpense, places: editPlace, list: editItem };
     app.querySelectorAll('[data-edit]').forEach((el) => el.onclick = (e) => { if (e.target.closest('a')) return; editors[cur.id](byId(el.dataset.edit)); });
+    app.querySelectorAll('[data-pday]').forEach((b) => b.onclick = () => { planDay = b.dataset.pday; store.set('planDay', planDay); render(); window.scrollTo(0, 0); });
+    const pl = $('.plan');
+    if (pl) { // swipe left/right to change day
+      let x0 = null, y0 = 0;
+      pl.ontouchstart = (e) => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; };
+      pl.ontouchend = (e) => {
+        if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0; x0 = null;
+        if (Math.abs(dx) < 60 || Math.abs(dy) > Math.abs(dx) * 0.6) return;
+        const ds = planDays().map((d) => d.date); const i = ds.indexOf(curPlanDay(planDays())) + (dx < 0 ? 1 : -1);
+        if (ds[i]) { planDay = ds[i]; store.set('planDay', planDay); render(); window.scrollTo(0, 0); }
+      };
+    }
     app.querySelectorAll('[data-filter]').forEach((b) => b.onclick = () => { placeFilter = b.dataset.filter; render(); });
     app.querySelectorAll('[data-visit]').forEach((b) => b.onclick = () => {
       const p = byId(b.dataset.visit);
