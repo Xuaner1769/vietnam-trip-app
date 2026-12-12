@@ -527,7 +527,8 @@
 
   function viewGroup() {
     const { bal, total } = balances();
-    const mine = bal[session.me] || 0;
+    let mine = bal[session.me] || 0;
+    if (Math.abs(mine) < 0.005) mine = 0; // 不到 1 仙当成 0，不显示 −RM 0.00
     const st = settlements(bal);
     const pend = payments().filter((p) => p.data.status === 'pending');
     const toClaim = needsMyClaim();
