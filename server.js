@@ -92,21 +92,24 @@ async function seedDevBills() {
   const all = ['u1', 'u2', 'u3', 'u4', 'u5'];
   const c = (amount, expr) => ({ amount, expr: expr || String(amount) });
   const bills = [
-    { kind: 'expense', data: { title: "Pizza 4P's 晚餐", amount: 952560, currency: 'VND', category: 'food', date: '2026-12-17', paidBy: 'u2',
-      splitAmong: ['u1', 'u2', 'u3', 'u4'], mode: 'claim', receipt: await photo('pizza.jpg'),
-      claims: { u2: c(220000), u3: c(310000), u4: c(145000) }, shared: [{ id: 's1', amount: 70000, expr: '70000', by: 'u2' }] } },
-    { kind: 'expense', data: { title: 'Grab 机场 → 酒店', amount: 200000, currency: 'VND', category: 'transport', date: '2026-12-17', paidBy: 'u1',
+    { kind: 'expense', data: { title: "Pizza 4P's 晚餐", amount: 952560, currency: 'VND', category: 'food', date: '2026-12-17', paidBy: 'u1', createdBy: 'u1',
+      splitAmong: all, mode: 'claim', receipt: await photo('pizza.jpg'),
+      claims: { u1: c(200000), u2: c(280000), u3: c(350000), u4: c(0) } } },
+    { kind: 'expense', data: { title: 'Bánh mì 早餐', amount: 300000, currency: 'VND', category: 'food', date: '2026-12-18', paidBy: 'u1', createdBy: 'u1',
+      splitAmong: ['u1', 'u2', 'u3'], mode: 'claim', claims: { u1: c(90000), u2: c(100000), u3: c(100000) } } },
+    { kind: 'expense', data: { title: 'Grab 机场 → 酒店', amount: 200000, currency: 'VND', category: 'transport', date: '2026-12-17', paidBy: 'u2', createdBy: 'u2',
       splitAmong: all, mode: 'equal', receipt: await photo('grab.jpg') } },
-    { kind: 'expense', data: { title: 'Vi NHA 68 海鲜火锅', amount: 1139400, currency: 'VND', category: 'food', date: '2026-12-19', paidBy: 'u3',
+    { kind: 'expense', data: { title: 'Vi NHA 68 海鲜火锅', amount: 1139400, currency: 'VND', category: 'food', date: '2026-12-19', paidBy: 'u3', createdBy: 'u3',
       splitAmong: all, mode: 'claim', receipt: await photo('hotpot.jpg'),
-      claims: { u1: c(205000, '130000+50000+25000'), u2: c(180000), u3: c(180000), u4: c(230000), u5: c(200000) },
-      shared: [{ id: 's2', amount: 60000, expr: '60000', by: 'u3' }] } },
-    { kind: 'expense', data: { title: 'Sun World 缆车门票', amount: 3250000, currency: 'VND', category: 'ticket', date: '2026-12-21', paidBy: 'u1',
+      claims: { u2: c(220000), u3: c(240000), u4: c(250000), u5: c(200000) } } },
+    { kind: 'expense', data: { title: 'Sun World 缆车门票', amount: 3250000, currency: 'VND', category: 'ticket', date: '2026-12-21', paidBy: 'u1', createdBy: 'u1',
       splitAmong: all, mode: 'equal', receipt: await photo('cablecar.jpg') } },
+    { kind: 'expense', data: { title: '按摩 Spa', amount: 800000, currency: 'VND', category: 'other', date: '2026-12-20', paidBy: 'u2', createdBy: 'u2',
+      splitAmong: ['u2', 'u4'], mode: 'equal' } },
     { kind: 'expense', data: { title: '夜市 T-shirt', amount: 250000, currency: 'VND', category: 'shopping', date: '2026-12-18', paidBy: 'u1',
       splitAmong: ['u1'], mode: 'equal', private: true, owner: 'u1' } },
-    { kind: 'payment', data: { from: 'u4', to: 'u1', amount: 192900, currency: 'VND', date: '2026-12-21', status: 'confirmed' } },
-    { kind: 'payment', data: { from: 'u3', to: 'u1', amount: 321500, currency: 'VND', date: '2026-12-21', status: 'pending' } },
+    { kind: 'payment', data: { from: 'u4', to: 'u1', amount: 192900, currency: 'VND', date: '2026-12-21', status: 'confirmed', createdBy: 'u1' } },
+    { kind: 'payment', data: { from: 'u3', to: 'u1', amount: 321500, currency: 'VND', date: '2026-12-21', status: 'pending', createdBy: 'u3' } },
   ];
   for (const b of bills) await q('INSERT INTO items (kind, data, updated_by) VALUES ($1, $2, $3)', [b.kind, JSON.stringify(b.data), 'seed']);
   console.log(`🧾 Test bills: ${bills.length}`);
@@ -174,7 +177,33 @@ const fail = (res, status, error) => res.status(status).json({ error });
 
 // 私人开销：只有自己看得到、改得到
 const isPrivateOther = (data, me) => data && data.private && data.owner !== memberId(me);
-const visibleItems = (rows, me) => rows.filter((r) => !isPrivateOther(r.data, me));
+// 核心规则：每个人只看得到跟自己还钱有关的部分
+// 账单 + 单据：付钱的人、被 tag 的人、记账的人；还钱记录：还的人和收的人
+function canSee(row, me) {
+  const d = row.data || {}, mine = memberId(me);
+  if (isPrivateOther(d, me)) return false;
+  if (row.kind === 'expense' && !d.private) return d.paidBy === mine || d.createdBy === mine || (d.splitAmong || []).includes(mine);
+  if (row.kind === 'payment') return d.from === mine || d.to === mine;
+  return true;
+}
+const canEditBill = (d, me) => d.paidBy === memberId(me) || d.createdBy === memberId(me);
+// 各自填：别人填了多少只有付钱的人看得到；其他人只知道谁填了
+function billView(d, me) {
+  if (d.private || d.mode !== 'claim') return d;
+  const mine = memberId(me), claims = d.claims || {};
+  const split = d.splitAmong || [];
+  const filled = split.filter((id) => claims[id]);
+  const out = { ...d, filled };
+  // 差额「平分给大家」：大家都填好后，每人多付一份
+  if (d.leftover === 'split' && filled.length === split.length && split.length) {
+    const left = (Number(d.amount) || 0) - split.reduce((a, id) => a + (Number(claims[id].amount) || 0), 0);
+    if (left > 0) out.extraEach = left / split.length;
+  }
+  if (!canEditBill(d, me)) out.claims = claims[mine] ? { [mine]: claims[mine] } : {};
+  return out;
+}
+const visibleItems = (rows, me) => rows.filter((r) => canSee(r, me))
+  .map((r) => (r.kind === 'expense' ? { ...r, data: billView(r.data, me) } : r));
 
 // one write at a time for read-modify-write updates (claims / payments)
 let lock = Promise.resolve();
@@ -328,6 +357,10 @@ app.get('/api/state', wrap(async (req, res) => {
 app.post('/api/items', wrap(async (req, res) => {
   let data = validate(req.body.kind, req.body.data);
   if (data.private) data.owner = memberId(req.me);
+  if (req.body.kind === 'expense') {
+    for (const k of ['claims', 'filled', 'extraEach', 'leftover', 'recheck', 'shared']) delete data[k];
+    data.createdBy = memberId(req.me);
+  }
   if (req.body.kind === 'payment') data = checkPayment(data, req.me, null);
   const { rows } = await q(
     'INSERT INTO items (kind, data, updated_by) VALUES ($1, $2, $3) RETURNING id',
@@ -339,38 +372,59 @@ app.post('/api/items', wrap(async (req, res) => {
 
 app.put('/api/items/:id', wrap(async (req, res) => serial(async () => {
   const existing = (await q('SELECT kind, data FROM items WHERE id = $1', [Number(req.params.id)])).rows[0];
-  if (!existing || isPrivateOther(existing.data, req.me)) return fail(res, 404, 'not_found');
+  if (!existing || !canSee(existing, req.me)) return fail(res, 404, 'not_found');
+  if (existing.kind === 'expense' && !existing.data.private && !canEditBill(existing.data, req.me)) return fail(res, 403, 'only_payer_edits');
   let data = validate(existing.kind, req.body.data);
   if (existing.data.private || data.private) data = { ...data, private: !!data.private, owner: existing.data.owner || memberId(req.me) };
   if (existing.kind === 'payment') data = checkPayment(data, req.me, existing.data);
-  if (existing.kind === 'expense' && existing.data.claims) data.claims = existing.data.claims; // claims only change via /claim
-  if (existing.kind === 'expense' && existing.data.shared) data.shared = existing.data.shared;
+  if (existing.kind === 'expense') {
+    // 填的金额、差额怎么处理，只能走自己的接口改
+    for (const k of ['claims', 'filled', 'extraEach', 'leftover', 'recheck', 'shared']) delete data[k];
+    for (const k of ['claims', 'leftover', 'recheck', 'createdBy']) if (existing.data[k] !== undefined) data[k] = existing.data[k];
+    if (data.claims) data.claims = Object.fromEntries(Object.entries(data.claims).filter(([id]) => (data.splitAmong || []).includes(id)));
+  }
   await q('UPDATE items SET data = $1, updated_by = $2, updated_at = NOW() WHERE id = $3',
     [JSON.stringify(data), req.me.name, Number(req.params.id)]);
   await bump();
   res.json({ ok: true });
 })));
 
-// 各点各的：自己认领「我吃的」，或加一项共享的菜。只改自己那一份，不会盖掉别人的。
+// 各自填：自己看单据，填自己的金额（只能改自己那一份）
 app.post('/api/items/:id/claim', wrap(async (req, res) => serial(async () => {
   const id = Number(req.params.id);
   const row = (await q('SELECT kind, data FROM items WHERE id = $1', [id])).rows[0];
-  if (!row || row.kind !== 'expense' || isPrivateOther(row.data, req.me)) return fail(res, 404, 'not_found');
+  if (!row || row.kind !== 'expense' || !canSee(row, req.me)) return fail(res, 404, 'not_found');
   const data = row.data;
   const mine = memberId(req.me);
   if (!(data.splitAmong || []).includes(mine)) return fail(res, 403, 'not_in_bill');
-  const amt = Number(req.body.amount);
-  const expr = clean(req.body.expr, 200);
-  if (req.body.remove === 'claim') { data.claims = { ...(data.claims || {}) }; delete data.claims[mine]; }
-  else if (req.body.remove) { data.shared = (data.shared || []).filter((x) => x.id !== req.body.remove); }
+  data.claims = { ...(data.claims || {}) };
+  if (req.body.remove) delete data.claims[mine];
   else {
+    const amt = Number(req.body.amount);
     if (!(amt >= 0) || amt > 1e12) throw new Error('bad amount');
-    if (req.body.shared) {
-      data.shared = [...(data.shared || []), { id: crypto.randomBytes(4).toString('hex'), amount: amt, expr, by: mine }];
-    } else {
-      data.claims = { ...(data.claims || {}), [mine]: { amount: amt, expr } };
-    }
+    data.claims[mine] = { amount: amt, expr: clean(req.body.expr, 200) };
+    data.recheck = (data.recheck || []).filter((x) => x !== mine);
   }
+  await q('UPDATE items SET data = $1, updated_by = $2, updated_at = NOW() WHERE id = $3', [JSON.stringify(data), req.me.name, id]);
+  await bump();
+  res.json({ ok: true });
+})));
+
+// 加起来跟总额对不上：只有付钱的人决定 —— 算我自己的 / 平分给大家 / 请大家重新算
+app.post('/api/items/:id/leftover', wrap(async (req, res) => serial(async () => {
+  const id = Number(req.params.id);
+  const row = (await q('SELECT kind, data FROM items WHERE id = $1', [id])).rows[0];
+  if (!row || row.kind !== 'expense' || !canSee(row, req.me)) return fail(res, 404, 'not_found');
+  const data = row.data;
+  if (data.paidBy !== memberId(req.me)) return fail(res, 403, 'only_payer');
+  const action = req.body.action;
+  if (action === 'mine' || action === 'split') data.leftover = action;
+  else if (action === 'recheck') {
+    const redo = (data.splitAmong || []).filter((x) => x !== data.paidBy);
+    data.claims = Object.fromEntries(Object.entries(data.claims || {}).filter(([k]) => !redo.includes(k)));
+    data.recheck = redo;
+    delete data.leftover;
+  } else throw new Error('bad action');
   await q('UPDATE items SET data = $1, updated_by = $2, updated_at = NOW() WHERE id = $3', [JSON.stringify(data), req.me.name, id]);
   await bump();
   res.json({ ok: true });
@@ -384,15 +438,22 @@ app.post('/api/photos', wrap(async (req, res) => {
   res.json({ id: rows[0].id });
 }));
 app.get('/api/photos/:id', wrap(async (req, res) => {
-  const r = (await q('SELECT data FROM photos WHERE id = $1', [Number(req.params.id)])).rows[0];
+  const pid = Number(req.params.id);
+  const r = (await q('SELECT data, created_by FROM photos WHERE id = $1', [pid])).rows[0];
   if (!r) return fail(res, 404, 'not_found');
+  // 单据照片也一样：只有看得到那张账单的人才看得到
+  if (r.created_by !== req.me.id) {
+    const bills = (await q("SELECT kind, data FROM items WHERE kind = 'expense'")).rows;
+    if (!bills.some((b) => Number(b.data.receipt) === pid && canSee(b, req.me))) return fail(res, 404, 'not_found');
+  }
   const m = r.data.match(/^data:(image\/\w+);base64,(.*)$/);
   res.set('Content-Type', m[1]).set('Cache-Control', 'private, max-age=31536000').send(Buffer.from(m[2], 'base64'));
 }));
 
 app.delete('/api/items/:id', wrap(async (req, res) => {
   const row = (await q('SELECT kind, data FROM items WHERE id = $1', [Number(req.params.id)])).rows[0];
-  if (row && isPrivateOther(row.data, req.me)) return fail(res, 404, 'not_found');
+  if (row && !canSee(row, req.me)) return fail(res, 404, 'not_found');
+  if (row && row.kind === 'expense' && !row.data.private && !canEditBill(row.data, req.me)) return fail(res, 403, 'only_payer_edits');
   // a confirmed payment can only be undone by the receiver
   if (row && row.kind === 'payment' && row.data.status === 'confirmed' && row.data.to !== memberId(req.me)) return fail(res, 403, 'only_receiver_confirms');
   await q('DELETE FROM items WHERE id = $1', [Number(req.params.id)]);

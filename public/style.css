@@ -256,3 +256,7 @@ main { padding: 12px 14px calc(var(--tabbar) + var(--safe-b) + 90px); max-width:
 .todos .todo { margin-top: 0; margin-bottom: 6px; }
 .wrow { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
 .tmp { font-size: 12px; font-weight: 600; color: var(--muted); }
+.lrow.col { flex-direction: column; align-items: stretch; gap: 4px; }
+.lrow .chev { font-size: 22px; color: var(--muted); }
+.fill-res { font-size: 22px; font-weight: 800; text-align: right; min-height: 30px; margin: -4px 0 6px; font-variant-numeric: tabular-nums; }
+.lrow.col .tile-btns { flex-wrap: wrap; } .lrow.col .tile-btns .smallbtn { flex: 1 1 30%; white-space: nowrap; }
