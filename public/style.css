@@ -20,6 +20,10 @@
   }
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+/* iOS home-screen app: when the page is shorter than the screen, fixed bottom bars float up
+   by the status-bar height. Make the page always at least one full screen tall. */
+html { min-height: calc(100% + var(--safe-t)); }
+body { min-height: 100vh; }
 html, body { margin: 0; background: var(--bg); color: var(--text);
   font: 16px/1.45 -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif; }
 button, input, select, textarea { font: inherit; color: inherit; }
