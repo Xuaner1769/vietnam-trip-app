@@ -454,7 +454,8 @@ app.get('/api/photos/:id', wrap(async (req, res) => {
 app.delete('/api/items/:id', wrap(async (req, res) => {
   const row = (await q('SELECT kind, data FROM items WHERE id = $1', [Number(req.params.id)])).rows[0];
   if (row && !canSee(row, req.me)) return fail(res, 404, 'not_found');
-  if (row && row.kind === 'expense' && !row.data.private && !canEditBill(row.data, req.me)) return fail(res, 403, 'only_payer_edits');
+  // payer / creator can delete; the admin can also delete any shared bill they can see (e.g. a wrong bill someone else added)
+  if (row && row.kind === 'expense' && !row.data.private && !canEditBill(row.data, req.me) && !req.me.admin) return fail(res, 403, 'only_payer_edits');
   // a confirmed payment can only be undone by the receiver
   if (row && row.kind === 'payment' && row.data.status === 'confirmed' && row.data.to !== memberId(req.me)) return fail(res, 403, 'only_receiver_confirms');
   await q('DELETE FROM items WHERE id = $1', [Number(req.params.id)]);

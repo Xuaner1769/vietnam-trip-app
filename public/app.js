@@ -956,8 +956,8 @@
       </div>`}
       <div class="actions" style="flex-wrap:wrap">
         ${!d.private && d.mode === 'claim' && (d.splitAmong || []).includes(session.me) ? `<button type="button" class="btn primary" style="flex-basis:100%" data-x="claim">✍️ ${(d.claims || {})[session.me] ? t('changeMine') : t('claimMine')}</button>` : ''}
-        ${canEdit ? `<button type="button" class="btn danger" data-x="del">🗑 ${t('del')}</button>
-        <button type="button" class="btn ghost" data-x="edit">✏️ ${t('edit')}</button>` : ''}
+        ${canEdit || (S.me && S.me.admin) ? `<button type="button" class="btn danger" data-x="del">🗑 ${t('del')}</button>` : ''}
+        ${canEdit ? `<button type="button" class="btn ghost" data-x="edit">✏️ ${t('edit')}</button>` : ''}
       </div></div>`;
     document.body.appendChild(bg);
     hydratePhotos(bg);
