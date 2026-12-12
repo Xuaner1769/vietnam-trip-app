@@ -15,6 +15,7 @@
   // ---------- i18n ----------
   const I18N = {
     zh: {
+      netSum: '合计', youPaidIt: '你付的', hePaidIt: '他付的', heRepaid: '他还了你', iRepaid: '你还了他', saysPaidShort: '说已还你 {x}', givesYou: '要给你', youGive: '你要给他', even: '清了', nBills: '{n} 张单', noBillsYet: '还没有一起的单', howCalc: '怎么算的', signHint: '+ 是 {n} 欠你的，− 是你欠 {n} 的，加起来就是上面的数。',
       paidBack: '已还', mtSettle: '结算', mtBills: '账单', mtMine: '我的花费', iOweTotal: '我要还', owedMeTotal: '我要收', confirmBanner: '有 {n} 笔等你确认收款',
       needConfirm: '等你确认', saysPaid: '{n} 说已经还你了', youPay: '我要还给', youGet: '别人要还我', nothingToPay: '不用还任何人 🎉', nothingToGet: '没有人欠你',
       hideOthers: '收起别人的', daySum: '当天', tempShort: '(暂定)', step1: '花了什么', step2: '谁付 · 跟谁', step3: '怎么分', withWho: '跟谁一起（要分钱的人）',
@@ -70,6 +71,7 @@
       notDoneYet: '还有单没填完，等大家填好才算得出谁欠谁', settleNote: '金额是暂时的，等上面的人填完才准',
     },
     en: {
+      netSum: 'Net', youPaidIt: 'you paid', hePaidIt: 'they paid', heRepaid: 'they paid you back', iRepaid: 'you paid them back', saysPaidShort: 'says paid {x}', givesYou: 'owes you', youGive: 'you owe', even: 'even', nBills: '{n} bills', noBillsYet: 'no shared bills yet', howCalc: 'How it adds up', signHint: '+ is what {n} owes you, − is what you owe {n}; the sum is the number above.',
       paidBack: 'Paid', mtSettle: 'Settle', mtBills: 'Bills', mtMine: 'My spending', iOweTotal: 'I owe', owedMeTotal: 'Owed to me', confirmBanner: '{n} payment(s) to confirm',
       needConfirm: 'Confirm these', saysPaid: '{n} says they paid you', youPay: 'I pay', youGet: 'I get back', nothingToPay: 'You owe nobody 🎉', nothingToGet: 'Nobody owes you',
       hideOthers: 'Hide others', daySum: 'Day', tempShort: '(temp)', step1: 'What', step2: 'Who paid · with whom', step3: 'How to split', withWho: 'Split with',
@@ -571,41 +573,96 @@
         ${toConfirm.length ? `<button class="todo" data-mtab="settle">⏳ ${t('confirmBanner', { n: toConfirm.length })} →</button>` : ''}
       </div>
       <div class="seg">${tabs.map(([k, l]) => `<button data-mtab="${k}" class="${moneyTab === k ? 'on' : ''}">${l}</button>`).join('')}</div>
-      ${moneyTab === 'bills' ? viewBills() : moneyTab === 'mine' ? viewMine() : viewSettle(st, pend)}`;
+      ${moneyTab === 'bills' ? viewBills() : moneyTab === 'mine' ? viewMine() : viewSettle()}`;
   }
 
-  function viewSettle(st, pend) {
+  // 我跟某个人之间：每张单 + 已还的钱。正数 = 他欠我
+  function ledgerWith(o) {
+    const me = session.me, rows = [];
+    for (const e of groupExpenses()) {
+      if (!(Number(e.data.amount) > 0)) continue;
+      const sh = shareInfo(e).shares;
+      const icon = EXP_CAT[e.data.category] || '⭐';
+      if (e.data.paidBy === me && sh[o] > 0) rows.push({ id: e.id, label: `${icon} ${e.data.title}`, who: t('youPaidIt'), v: toMYR(sh[o], e.data.currency), date: e.data.date });
+      if (e.data.paidBy === o && sh[me] > 0) rows.push({ id: e.id, label: `${icon} ${e.data.title}`, who: t('hePaidIt'), v: -toMYR(sh[me], e.data.currency), date: e.data.date });
+    }
+    for (const p of payments()) {
+      if (p.data.status !== 'confirmed') continue;
+      if (p.data.from === o && p.data.to === me) rows.push({ pay: p, label: '✅ ' + t('heRepaid'), v: -(Number(p.data.amount) || 0), date: p.data.date });
+      if (p.data.from === me && p.data.to === o) rows.push({ pay: p, label: '✅ ' + t('iRepaid'), v: Number(p.data.amount) || 0, date: p.data.date });
+    }
+    rows.sort((x, y) => (x.date || '').localeCompare(y.date || ''));
+    let net = rows.reduce((a2, r) => a2 + r.v, 0);
+    if (Math.abs(net) < 0.01) net = 0;
+    const pend = payments().find((p) => p.data.status === 'pending' && ((p.data.from === o && p.data.to === me) || (p.data.from === me && p.data.to === o)));
+    return { rows, net, pend };
+  }
+
+  // 一个人一格：他要给你（绿）/ 你要给他（红）/ 清了（灰）
+  function personAction(o, L) {
+    const me = session.me;
+    if (L.pend && L.pend.data.to === me) return `<div class="tile-note">⏳ ${t('saysPaidShort', { x: vnd(L.pend.data.amount * rate()) })}</div>
+      <div class="tile-btns"><button class="smallbtn primary" data-pay-ok="${L.pend.id}">✓ ${t('received')}</button><button class="smallbtn" data-pay-no="${L.pend.id}">${t('notReceived')}</button></div>`;
+    if (L.pend) return `<div class="tile-note">⏳ ${t('waitConfirm', { n: esc(memberName(o)) })}</div>`;
+    if (L.net > 0) return `<div class="tile-btns"><button class="smallbtn primary" data-pay="${o}|${me}|${L.net.toFixed(2)}">✓ ${t('received')}</button></div>`;
+    if (L.net < 0) return `<div class="tile-btns"><button class="smallbtn" data-pay="${me}|${o}|${(-L.net).toFixed(2)}">💸 ${t('iPaid')}</button></div>`;
+    return '';
+  }
+  function viewSettle() {
     const nm = (id) => (id === session.me ? t('you') : memberName(id));
     const waiting = groupExpenses().filter((e) => e.data.mode === 'claim' && !shareInfo(e).complete);
-    const mineOut = st.filter((s) => s.from === session.me);
-    const mineIn = st.filter((s) => s.to === session.me);
-    const pendFor = (from, to) => pend.find((p) => p.data.from === from && p.data.to === to);
-    const why = (s) => s.parts && s.parts.length ? `<div class="why">${s.parts.map((x) => `<div${x.id ? ` class="tap" data-view="${x.id}"` : ''}><span>${x.pay ? '✅ ' + t('paidBack') + ' ' : ''}${esc(x.title)}</span><span class="${x.v < 0 ? 'pos' : ''}">${x.v < 0 ? '−' : ''}${vnd(Math.abs(x.v) * rate())}</span></div>`).join('')}</div>` : '';
-    const money = (myr) => `<span class="grow amt"><span class="big">${vnd(myr * rate())}</span><br><span class="sub">≈ ${rm(myr)}</span></span>`;
-    const confirmRows = pend.filter((p) => p.data.to === session.me);
-    const others = st.filter((s) => s.from !== session.me && s.to !== session.me);
-    const history = payments().filter((p) => p.data.status === 'confirmed' && (p.data.from === session.me || p.data.to === session.me)).sort((a, b) => b.id - a.id);
+    const others = members().filter((m) => m.id !== session.me);
     return `
       ${waiting.length ? `<div class="warnbox">⚠️ ${waiting.map((e) => `<b>${esc(e.data.title)}</b>：${t('waitFor', { n: shareInfo(e).pending.map(nm).map(esc).join('、') })}`).join('<br>')}<br><span class="sub">${t('settleNote')}</span></div>` : ''}
-      ${confirmRows.length ? `<div class="section-h">⏳ ${t('needConfirm')}</div><div class="card">${confirmRows.map((p) => `<div class="settle">
-          <span class="grow">${t('saysPaid', { n: esc(memberName(p.data.from)) })}<br><b>${vnd(p.data.amount * rate())}</b> <span class="sub">≈ ${rm(p.data.amount)}</span></span>
-          <button class="smallbtn primary" data-pay-ok="${p.id}">✓ ${t('received')}</button><button class="smallbtn" data-pay-no="${p.id}">${t('notReceived')}</button></div>`).join('')}</div>` : ''}
-      <div class="section-h">💸 ${t('youPay')}</div>
-      <div class="card">${mineOut.length ? mineOut.map((s) => {
-        const p = pendFor(s.from, s.to);
-        return `<div class="settle"><span>→</span><b>${esc(memberName(s.to))}</b>${money(s.amt)}
-          ${p ? `<span class="sub">⏳ ${t('waitConfirm', { n: esc(memberName(s.to)) })}</span>` : `<button class="smallbtn" data-pay="${s.from}|${s.to}|${s.amt.toFixed(2)}">${t('iPaid')}</button>`}</div>${why(s)}`;
-      }).join('') : `<div class="sub center">${t('nothingToPay')}</div>`}</div>
-      <div class="section-h">💰 ${t('youGet')}</div>
-      <div class="card">${mineIn.length ? mineIn.map((s) => `<div class="settle"><b>${esc(memberName(s.from))}</b><span>→ ${t('you')}</span>${money(s.amt)}
-          <button class="smallbtn primary" data-pay="${s.from}|${s.to}|${s.amt.toFixed(2)}">✓ ${t('received')}</button></div>${why(s)}`).join('') : `<div class="sub center">${t('nothingToGet')}</div>`}</div>
-      ${others.length ? `<button class="linkbtn" data-allsettle>${showAllSettle ? '▾ ' + t('hideOthers') : '▸ ' + t('showOthers', { n: others.length })}</button>
-        ${showAllSettle ? `<div class="card">${others.map((s) => `<div class="settle"><b>${esc(memberName(s.from))}</b><span class="arrow">→</span><b>${esc(memberName(s.to))}</b>${money(s.amt)}</div>${why(s)}`).join('')}</div>` : ''}` : ''}
-      ${history.length ? `<div class="section-h">✅ ${t('payHistory')}</div><div class="card">${history.map((p) => `<div class="settle">
-          <b>${esc(nm(p.data.from))}</b><span class="arrow">→</span><b>${esc(nm(p.data.to))}</b>
-          <span class="grow amt">${vnd(p.data.amount * rate())}<br><span class="sub">${esc(fmtDate(p.data.date))}</span></span>
-          ${p.data.to === session.me ? `<button class="smallbtn" data-pay-undo="${p.id}">${t('undo')}</button>` : ''}</div>`).join('')}</div>` : ''}
+      <div class="tiles">${others.map((m) => {
+        const L = ledgerWith(m.id);
+        const cls = L.net > 0 ? 'get' : L.net < 0 ? 'pay' : 'even';
+        const bills = L.rows.filter((r) => !r.pay).length;
+        return `<div class="tile ${cls}" data-person="${esc(m.id)}">
+          <div class="tile-name">👤 ${esc(m.name)}</div>
+          <div class="tile-lbl">${L.net > 0 ? t('givesYou') : L.net < 0 ? t('youGive') : '✅ ' + t('even')}</div>
+          ${L.net ? `<div class="tile-amt">${vnd(Math.abs(L.net) * rate())}</div><div class="sub">≈ ${rm(Math.abs(L.net))}</div>` : '<div class="tile-amt">&nbsp;</div><div class="sub">&nbsp;</div>'}
+          <div class="tile-more">${bills ? t('nBills', { n: bills }) + ' ▸' : t('noBillsYet')}</div>
+          ${personAction(m.id, L)}
+        </div>`;
+      }).join('')}</div>
       <div class="sub center" style="margin-top:10px">1 MYR = ${rate().toLocaleString()} VND</div>`;
+  }
+
+  // 点格子：看跟这个人之间的每一张单
+  function openPerson(o) {
+    const L = ledgerWith(o);
+    const bg = document.createElement('div');
+    bg.className = 'sheet-bg';
+    const amt = (v) => `${v < 0 ? '−' : '+'}${vnd(Math.abs(v) * rate())}`;
+    bg.innerHTML = `<div class="sheet">
+      <div class="row"><h2 class="grow" style="margin:0">👤 ${esc(memberName(o))}</h2><button type="button" class="iconbtn dark" data-x="close">✕</button></div>
+      <div class="tile big ${L.net > 0 ? 'get' : L.net < 0 ? 'pay' : 'even'}">
+        <div class="tile-lbl">${L.net > 0 ? t('givesYou') : L.net < 0 ? t('youGive') : '✅ ' + t('even')}</div>
+        ${L.net ? `<div class="tile-amt">${vnd(Math.abs(L.net) * rate())}</div><div class="sub">≈ ${rm(Math.abs(L.net))}</div>` : ''}
+        ${personAction(o, L)}
+      </div>
+      <div class="section-h">🧾 ${t('howCalc')}</div>
+      <div class="card">${L.rows.length ? L.rows.map((r) => `<div class="lrow${r.id ? ' tap' : ''}"${r.id ? ` data-open="${r.id}"` : ''}>
+          <span class="grow"><b>${esc(r.label)}</b><br><span class="sub">${esc(fmtDate(r.date))}${r.who ? ' · ' + r.who : ''}</span></span>
+          <span class="amt ${r.v > 0 ? 'pos' : 'neg'}">${amt(r.v)}</span>
+          ${r.pay && r.pay.data.to === session.me ? `<button type="button" class="smallbtn" data-undo="${r.pay.id}">${t('undo')}</button>` : ''}</div>`).join('')
+        + `<div class="lrow total"><span class="grow"><b>${t('netSum')}</b></span><span class="amt"><b>${amt(L.net)}</b></span></div>`
+        : `<div class="sub center">${t('noBillsYet')}</div>`}</div>
+      <div class="sub" style="margin-top:6px">${t('signHint', { n: esc(memberName(o)) })}</div>
+    </div>`;
+    document.body.appendChild(bg);
+    const close = () => bg.remove();
+    bg.addEventListener('click', (ev) => { if (ev.target === bg) close(); });
+    bg.querySelector('[data-x=close]').onclick = close;
+    bg.querySelectorAll('[data-open]').forEach((el) => el.onclick = () => { const e = S.items.find((i) => i.id === Number(el.dataset.open)); if (e) { close(); viewExpense(e); } });
+    bg.querySelectorAll('[data-pay]').forEach((b) => b.onclick = () => { close(); const [f, to, a2] = b.dataset.pay.split('|'); recordPayment(f, to, a2); });
+    bg.querySelectorAll('[data-pay-ok]').forEach((b) => b.onclick = () => { close(); const p = S.items.find((i) => i.id === Number(b.dataset.payOk)); mutate(() => API.update(p.id, { ...p.data, status: 'confirmed' })); });
+    bg.querySelectorAll('[data-pay-no]').forEach((b) => b.onclick = () => { close(); mutate(() => API.remove(Number(b.dataset.payNo))); });
+    bg.querySelectorAll('[data-undo]').forEach((b) => b.onclick = () => {
+      if (!b.dataset.armed) { b.dataset.armed = '1'; b.textContent = t('confirmDel'); return; }
+      close(); mutate(() => API.remove(Number(b.dataset.undo)));
+    });
   }
 
   // 账单：按日期分组，新的在上面
@@ -1311,6 +1368,7 @@
     if (sa) sa.onclick = () => { showAllSettle = !showAllSettle; render(); };
     const ca = $('[data-claim-all]');
     if (ca) ca.onclick = () => openClaim();
+    app.querySelectorAll('[data-person]').forEach((el) => el.onclick = (ev) => { if (ev.target.closest('button')) return; openPerson(el.dataset.person); });
     app.querySelectorAll('[data-pay]').forEach((b) => b.onclick = () => { const [f, to, a] = b.dataset.pay.split('|'); recordPayment(f, to, a); });
     app.querySelectorAll('[data-pay-ok]').forEach((b) => b.onclick = () => {
       const p = byId(b.dataset.payOk); mutate(() => API.update(p.id, { ...p.data, status: 'confirmed' }));

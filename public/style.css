@@ -222,3 +222,24 @@ main { padding: 12px 14px calc(var(--tabbar) + var(--safe-b) + 90px); max-width:
 .why { margin: -4px 0 8px 22px; padding: 6px 10px; border-left: 3px solid var(--line); font-size: 13px; color: var(--muted); }
 .why div { display: flex; justify-content: space-between; gap: 10px; padding: 2px 0; }
 .why .pos { color: var(--green); }
+.tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.tile { border-radius: var(--radius); padding: 12px; border: 2px solid var(--line); background: var(--card); display: flex; flex-direction: column; gap: 2px; cursor: pointer; }
+.tile.get { border-color: var(--green); background: color-mix(in srgb, var(--green) 9%, var(--card)); }
+.tile.pay { border-color: var(--red); background: color-mix(in srgb, var(--red) 8%, var(--card)); }
+.tile.even { opacity: .75; }
+.tile-name { font-weight: 700; font-size: 15px; }
+.tile-lbl { font-size: 13px; color: var(--muted); margin-top: 4px; }
+.tile.get .tile-lbl { color: var(--green); font-weight: 600; }
+.tile.pay .tile-lbl { color: var(--red); font-weight: 600; }
+.tile-amt { font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.tile-more { font-size: 12px; color: var(--muted); margin-top: 4px; }
+.tile-note { font-size: 12px; margin-top: 6px; }
+.tile-btns { display: flex; gap: 6px; margin-top: 8px; }
+.tile-btns .smallbtn { flex: 1; }
+.tile.big { cursor: default; margin: 10px 0; text-align: center; }
+.tile.big .tile-amt { font-size: 28px; }
+.lrow { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.lrow:last-child { border-bottom: 0; }
+.lrow.total { border-top: 2px solid var(--line); }
+.lrow .amt.pos { color: var(--green); }
+.lrow .amt.neg { color: var(--red); }
