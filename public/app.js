@@ -15,6 +15,11 @@
   // ---------- i18n ----------
   const I18N = {
     zh: {
+      mtSettle: '结算', mtBills: '账单', mtMine: '我的花费', iOweTotal: '我要还', owedMeTotal: '我要收', confirmBanner: '有 {n} 笔等你确认收款',
+      needConfirm: '等你确认', saysPaid: '{n} 说已经还你了', youPay: '我要还给', youGet: '别人要还我', nothingToPay: '不用还任何人 🎉', nothingToGet: '没有人欠你',
+      hideOthers: '收起别人的', daySum: '当天', tempShort: '(暂定)', step1: '花了什么', step2: '谁付 · 跟谁', step3: '怎么分', withWho: '跟谁一起（要分钱的人）',
+      changePhoto: '换一张', addPhoto: '拍照 / 选单据照片', back: '上一步', next: '下一步', equalHint: '{n} 人平分，每人 {x}', claimHint: '每人自己填吃了多少，服务费和税按比例分',
+      privateHint: '只有你自己看得到，不用分', needTitle: '请填标题', needAmount: '请填金额', needPeople: '至少选一个人', changeMine: '改我的部分',
       plan: '行程', money: '分账', places: '地点', list: '清单',
       day: '第{n}天', today: '今天', add: '新增', edit: '编辑', save: '保存', cancel: '取消', del: '删除',
       confirmDel: '确定删除？', title: '标题', date: '日期', time: '时间', city: '城市', note: '备注',
@@ -65,6 +70,11 @@
       notDoneYet: '还有单没填完，等大家填好才算得出谁欠谁', settleNote: '金额是暂时的，等上面的人填完才准',
     },
     en: {
+      mtSettle: 'Settle', mtBills: 'Bills', mtMine: 'My spending', iOweTotal: 'I owe', owedMeTotal: 'Owed to me', confirmBanner: '{n} payment(s) to confirm',
+      needConfirm: 'Confirm these', saysPaid: '{n} says they paid you', youPay: 'I pay', youGet: 'I get back', nothingToPay: 'You owe nobody 🎉', nothingToGet: 'Nobody owes you',
+      hideOthers: 'Hide others', daySum: 'Day', tempShort: '(temp)', step1: 'What', step2: 'Who paid · with whom', step3: 'How to split', withWho: 'Split with',
+      changePhoto: 'Change', addPhoto: 'Take / pick receipt photo', back: 'Back', next: 'Next', equalHint: '{n} people, {x} each', claimHint: 'Everyone enters their own part; tax & service scaled',
+      privateHint: 'Only you can see it, no split', needTitle: 'Title needed', needAmount: 'Amount needed', needPeople: 'Pick at least one person', changeMine: 'Change my part',
       plan: 'Plan', money: 'Money', places: 'Places', list: 'Checklist',
       day: 'Day {n}', today: 'Today', add: 'Add', edit: 'Edit', save: 'Save', cancel: 'Cancel', del: 'Delete',
       confirmDel: 'Delete this?', title: 'Title', date: 'Date', time: 'Time', city: 'City', note: 'Notes',
@@ -449,7 +459,7 @@
   // --- money ---
   // 账单分摊：平分 equal，或各点各的 claim（每人自己认领，服务费/税按比例放大）
   const EXP_CAT = { food: '🍜', transport: '🚕', hotel: '🏨', ticket: '🎟️', shopping: '🛍️', other: '⭐' };
-  let moneyView = store.get('moneyView', 'group');
+  let moneyTab = store.get('moneyTab', 'settle');
   let showAllSettle = false;
 
   function shareInfo(e) {
@@ -536,92 +546,94 @@
   }
   const both = (myr) => `${rm(myr)} <span class="sub">≈ ${vnd(myr * rate())}</span>`;
 
+  // ================= 分账页（重做版）=================
+  // 上面「我的状态」卡，下面 3 个小页：结算 / 账单 / 我的花费
   function viewMoney() {
-    return `<div class="seg">
-        <button data-mview="group" class="${moneyView === 'group' ? 'on' : ''}">👥 ${t('groupView')}</button>
-        <button data-mview="mine" class="${moneyView === 'mine' ? 'on' : ''}">🙋 ${t('mineView')}</button></div>
-      ${moneyView === 'mine' ? viewMine() : viewGroup()}`;
-  }
-
-  function viewGroup() {
-    const nm = (id) => (id === session.me ? t('you') : memberName(id));
-    const { bal, total } = balances();
-    let mine = bal[session.me] || 0;
-    if (Math.abs(mine) < 0.005) mine = 0; // 不到 1 仙当成 0，不显示 −RM 0.00
     const st = settlements();
     const pend = payments().filter((p) => p.data.status === 'pending');
+    const iOwe = st.filter((s) => s.from === session.me).reduce((a, s) => a + s.amt, 0);
+    const owedMe = st.filter((s) => s.to === session.me).reduce((a, s) => a + s.amt, 0);
     const toClaim = needsMyClaim();
-    const waiting = groupExpenses().filter((e) => e.data.mode === 'claim' && !shareInfo(e).complete);
-    const list = groupExpenses().slice().sort((a, b) => (b.data.date || '').localeCompare(a.data.date || '') || b.id - a.id);
-    const pendRow = (p) => `<div class="settle pend">
-        <span>⏳</span><b>${esc(nm(p.data.from))}</b><span class="arrow">→</span><b>${esc(nm(p.data.to))}</b>
-        <span class="grow amt">${rm(p.data.amount)}</span>
-        ${p.data.to === session.me
-          ? `<button class="smallbtn primary" data-pay-ok="${p.id}">✓ ${t('received')}</button><button class="smallbtn" data-pay-no="${p.id}">${t('notReceived')}</button>`
-          : `<span class="sub">${t('waitConfirm', { n: esc(nm(p.data.to)) })}</span>`}
-      </div>`;
+    const toConfirm = pend.filter((p) => p.data.to === session.me);
+    const tabs = [['settle', '💸 ' + t('mtSettle')], ['bills', '🧾 ' + t('mtBills')], ['mine', '🙋 ' + t('mtMine')]];
     return `
-      ${toClaim.length ? `<button class="banner" data-claim-all>🧾 ${t('claimBanner', { n: toClaim.length })} →</button>` : ''}
-      <div class="summary">
-        <div class="stat"><div class="l">${t('total')}</div><div class="v">${rm(total)}</div><div class="l">≈ ${vnd(total * rate())}</div></div>
-        <div class="stat"><div class="l">${t('myBalance')}</div>
-          <div class="v ${mine >= 0 ? 'pos' : 'neg'}">${mine >= 0 ? '+' : '−'}${rm(Math.abs(mine))}</div>
-          <div class="l">${Math.abs(mine) < 0.01 ? '✓' : (mine > 0 ? t('getBack') : t('owe')) + ' ≈ ' + vnd(Math.abs(mine) * rate())}</div></div>
+      <div class="status">
+        <div class="st-row"><span>💸 ${t('iOweTotal')}</span><b class="${iOwe > 0.005 ? 'neg' : ''}">${vnd(iOwe * rate())}</b><span class="sub">≈ ${rm(iOwe)}</span></div>
+        <div class="st-row"><span>💰 ${t('owedMeTotal')}</span><b class="${owedMe > 0.005 ? 'pos' : ''}">${vnd(owedMe * rate())}</b><span class="sub">≈ ${rm(owedMe)}</span></div>
+        ${toClaim.length ? `<button class="todo" data-claim-all>📝 ${t('claimBanner', { n: toClaim.length })} →</button>` : ''}
+        ${toConfirm.length ? `<button class="todo" data-mtab="settle">⏳ ${t('confirmBanner', { n: toConfirm.length })} →</button>` : ''}
       </div>
-      <div class="section-h">🌙 ${t('tonight')}</div>
-      <div class="card">
-        ${waiting.length ? `<div class="warnbox">⚠️ ${waiting.map((e) => `${esc(e.data.title)}：${t('waitFor', { n: shareInfo(e).pending.map(memberName).map(esc).join('、') })}`).join('<br>')}${st.length ? `<br><span class="sub">${t('settleNote')}</span>` : ''}</div>` : ''}
-        ${(() => {
-          const mineOnly = (x) => x.from === session.me || x.to === session.me;
-          const stShow = showAllSettle ? st : st.filter(mineOnly);
-          const pendShow = showAllSettle ? pend : pend.filter((p) => mineOnly(p.data));
-          const others = st.filter((x) => !mineOnly(x)).length + pend.filter((p) => !mineOnly(p.data)).length;
-          return `${stShow.map((s) => {
-          const hasPend = pend.some((p) => p.data.from === s.from && p.data.to === s.to);
-          return `<div class="settle">
-            <b${s.from === session.me ? ' class="neg"' : ''}>${esc(nm(s.from))}</b><span class="arrow">→</span>
-            <b${s.to === session.me ? ' class="pos"' : ''}>${esc(nm(s.to))}</b>
-            <span class="grow amt"><span class="big">${rm(s.amt)}</span><br><span class="sub">≈ ${vnd(s.amt * rate())}</span></span>
-            ${hasPend ? '' : s.to === session.me ? `<button class="smallbtn primary" data-pay="${s.from}|${s.to}|${s.amt.toFixed(2)}">✓ ${t('received')}</button>`
-              : s.from === session.me ? `<button class="smallbtn" data-pay="${s.from}|${s.to}|${s.amt.toFixed(2)}">${t('iPaid')}</button>` : ''}
-          </div>`;
-        }).join('')}
-        ${pendShow.map(pendRow).join('')}
-        ${!st.length && !pend.length ? `<div class="sub" style="text-align:center;padding:6px">${waiting.length ? t('notDoneYet') : t('allSettled')}</div>`
-          : !stShow.length && !pendShow.length ? `<div class="sub" style="text-align:center;padding:6px">${t('nothingForMe')}</div>` : ''}
-        ${others ? `<button class="linkbtn" data-allsettle>${showAllSettle ? t('onlyMine') : t('showOthers', { n: others })}</button>` : ''}`;
-        })()}
-      </div>
-      <div class="section-h">${t('expenses')}</div>
-      ${list.length ? list.map(expenseCard).join('') : `<div class="empty">${t('noExpenses')}</div>`}
-      ${paidHistory()}
-      <div class="sub" style="text-align:center;margin-top:10px">1 MYR = ${rate().toLocaleString()} VND</div>`;
+      <div class="seg">${tabs.map(([k, l]) => `<button data-mtab="${k}" class="${moneyTab === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+      ${moneyTab === 'bills' ? viewBills() : moneyTab === 'mine' ? viewMine() : viewSettle(st, pend)}`;
+  }
+
+  function viewSettle(st, pend) {
+    const nm = (id) => (id === session.me ? t('you') : memberName(id));
+    const waiting = groupExpenses().filter((e) => e.data.mode === 'claim' && !shareInfo(e).complete);
+    const mineOut = st.filter((s) => s.from === session.me);
+    const mineIn = st.filter((s) => s.to === session.me);
+    const pendFor = (from, to) => pend.find((p) => p.data.from === from && p.data.to === to);
+    const money = (myr) => `<span class="grow amt"><span class="big">${vnd(myr * rate())}</span><br><span class="sub">≈ ${rm(myr)}</span></span>`;
+    const confirmRows = pend.filter((p) => p.data.to === session.me);
+    const others = st.filter((s) => s.from !== session.me && s.to !== session.me);
+    const history = payments().filter((p) => p.data.status === 'confirmed' && (p.data.from === session.me || p.data.to === session.me)).sort((a, b) => b.id - a.id);
+    return `
+      ${waiting.length ? `<div class="warnbox">⚠️ ${waiting.map((e) => `<b>${esc(e.data.title)}</b>：${t('waitFor', { n: shareInfo(e).pending.map(nm).map(esc).join('、') })}`).join('<br>')}<br><span class="sub">${t('settleNote')}</span></div>` : ''}
+      ${confirmRows.length ? `<div class="section-h">⏳ ${t('needConfirm')}</div><div class="card">${confirmRows.map((p) => `<div class="settle">
+          <span class="grow">${t('saysPaid', { n: esc(memberName(p.data.from)) })}<br><b>${vnd(p.data.amount * rate())}</b> <span class="sub">≈ ${rm(p.data.amount)}</span></span>
+          <button class="smallbtn primary" data-pay-ok="${p.id}">✓ ${t('received')}</button><button class="smallbtn" data-pay-no="${p.id}">${t('notReceived')}</button></div>`).join('')}</div>` : ''}
+      <div class="section-h">💸 ${t('youPay')}</div>
+      <div class="card">${mineOut.length ? mineOut.map((s) => {
+        const p = pendFor(s.from, s.to);
+        return `<div class="settle"><span>→</span><b>${esc(memberName(s.to))}</b>${money(s.amt)}
+          ${p ? `<span class="sub">⏳ ${t('waitConfirm', { n: esc(memberName(s.to)) })}</span>` : `<button class="smallbtn" data-pay="${s.from}|${s.to}|${s.amt.toFixed(2)}">${t('iPaid')}</button>`}</div>`;
+      }).join('') : `<div class="sub center">${t('nothingToPay')}</div>`}</div>
+      <div class="section-h">💰 ${t('youGet')}</div>
+      <div class="card">${mineIn.length ? mineIn.map((s) => `<div class="settle"><b>${esc(memberName(s.from))}</b><span>→ ${t('you')}</span>${money(s.amt)}
+          <button class="smallbtn primary" data-pay="${s.from}|${s.to}|${s.amt.toFixed(2)}">✓ ${t('received')}</button></div>`).join('') : `<div class="sub center">${t('nothingToGet')}</div>`}</div>
+      ${others.length ? `<button class="linkbtn" data-allsettle>${showAllSettle ? '▾ ' + t('hideOthers') : '▸ ' + t('showOthers', { n: others.length })}</button>
+        ${showAllSettle ? `<div class="card">${others.map((s) => `<div class="settle"><b>${esc(memberName(s.from))}</b><span class="arrow">→</span><b>${esc(memberName(s.to))}</b>${money(s.amt)}</div>`).join('')}</div>` : ''}` : ''}
+      ${history.length ? `<div class="section-h">✅ ${t('payHistory')}</div><div class="card">${history.map((p) => `<div class="settle">
+          <b>${esc(nm(p.data.from))}</b><span class="arrow">→</span><b>${esc(nm(p.data.to))}</b>
+          <span class="grow amt">${vnd(p.data.amount * rate())}<br><span class="sub">${esc(fmtDate(p.data.date))}</span></span>
+          ${p.data.to === session.me ? `<button class="smallbtn" data-pay-undo="${p.id}">${t('undo')}</button>` : ''}</div>`).join('')}</div>` : ''}
+      <div class="sub center" style="margin-top:10px">1 MYR = ${rate().toLocaleString()} VND</div>`;
+  }
+
+  // 账单：按日期分组，新的在上面
+  function viewBills() {
+    const list = groupExpenses().slice().sort((a, b) => (b.data.date || '').localeCompare(a.data.date || '') || b.id - a.id);
+    if (!list.length) return `<div class="empty">${t('noExpenses')}</div>`;
+    const days = [];
+    for (const e of list) {
+      let d = days[days.length - 1];
+      if (!d || d.date !== e.data.date) days.push(d = { date: e.data.date, items: [] });
+      d.items.push(e);
+    }
+    return days.map((d) => {
+      const sum = d.items.reduce((a, e) => a + toMYR(Number(e.data.amount) || 0, e.data.currency), 0);
+      return `<div class="day-h"><span class="d">${esc(fmtDate(d.date))}</span><span class="c">${t('daySum')} ${rm(sum)}</span></div>${d.items.map(expenseCard).join('')}`;
+    }).join('');
   }
 
   function expenseCard(e) {
     const info = shareInfo(e);
+    const d = e.data;
     const n = Object.keys(info.shares).length || 1;
     const myShare = info.shares[session.me];
-    const claimed = e.data.mode === 'claim' ? (e.data.splitAmong || []).filter((id) => (e.data.claims || {})[id]).length : 0;
-    return `<div class="card tap" data-edit="${e.id}"><div class="row">
-      ${e.data.receipt ? `<img class="thumb" data-photo="${e.data.receipt}" alt="">` : `<div class="emoji">${EXP_CAT[e.data.category] || '⭐'}</div>`}
-      <div class="grow"><div class="title">${esc(e.data.title)}</div>
-        <div class="tags"><span class="tag">${EXP_CAT[e.data.category] || '⭐'} ${t('c_' + (e.data.category || 'other'))}</span>${e.data.private ? `<span class="tag">🔒 ${t('privateTag')}</span>`
-          : `<span class="tag">${e.data.mode === 'claim' ? `🧾 ${t('modeClaimShort')} · ${t('claimed', { a: claimed, b: n })}` : `➗ ${t('modeEqual')} · ${t('nPeople', { n })}`}</span>`}</div>
-        <div class="sub">${e.data.private ? '' : `💳 ${esc(memberName(e.data.paidBy))} ${t('paid')} · `}${esc(fmtDate(e.data.date))}</div></div>
-      <div class="amt"><div class="big">${fmtMoney(e.data.amount, e.data.currency)}</div>
-        ${e.data.currency === 'VND' ? `<div class="sub">≈ ${rm(toMYR(e.data.amount, 'VND'))}</div>` : ''}
-        ${!e.data.private && myShare != null ? `<div class="sub">${t('myPart')} ${fmtMoney(myShare, e.data.currency)}${info.complete ? '' : '*'}</div>` : ''}</div>
-    </div></div>`;
-  }
-
-  function paidHistory() {
-    const done = payments().filter((p) => p.data.status === 'confirmed').sort((a, b) => b.id - a.id);
-    if (!done.length) return '';
-    return `<div class="section-h">${t('payHistory')}</div><div class="card">${done.map((p) => `<div class="settle">
-      <span>✅</span><b>${esc(memberName(p.data.from))}</b><span class="arrow">→</span><b>${esc(memberName(p.data.to))}</b>
-      <span class="grow amt">${rm(p.data.amount)}<br><span class="sub">${esc(fmtDate(p.data.date))}</span></span>
-      ${p.data.to === session.me ? `<button class="smallbtn" data-pay-undo="${p.id}">${t('undo')}</button>` : ''}</div>`).join('')}</div>`;
+    const claimed = d.mode === 'claim' ? (d.splitAmong || []).filter((id) => (d.claims || {})[id]).length : 0;
+    return `<div class="card tap bill" data-view="${e.id}">
+      <div class="row">
+        ${d.receipt ? `<img class="thumb" data-photo="${d.receipt}" alt="">` : `<div class="emoji">${EXP_CAT[d.category] || '⭐'}</div>`}
+        <div class="grow"><div class="title">${esc(d.title)}</div>
+          <div class="tags"><span class="tag">${EXP_CAT[d.category] || '⭐'} ${t('c_' + (d.category || 'other'))}</span>${d.private ? `<span class="tag">🔒 ${t('privateTag')}</span>`
+            : `<span class="tag">${d.mode === 'claim' ? `🧾 ${t('modeClaimShort')} ${claimed}/${n}` : `➗ ${t('modeEqual')} · ${t('nPeople', { n })}`}</span>`}</div></div>
+        <div class="amt"><div class="big">${fmtMoney(d.amount, d.currency)}</div>
+          ${d.currency === 'VND' ? `<div class="sub">≈ ${rm(toMYR(d.amount, 'VND'))}</div>` : ''}</div>
+      </div>
+      <div class="bill-foot"><span>${d.private ? '' : `💳 ${esc(memberName(d.paidBy))} ${t('paid')}`}</span>
+        ${!d.private && myShare != null ? `<span>${t('myPart')}：<b>${fmtMoney(myShare, d.currency)}</b>${info.complete ? '' : ' ' + t('tempShort')}</span>` : ''}</div>
+    </div>`;
   }
 
   // 我的花费：我应付的部分（不是我垫付的），统一换成 MYR
@@ -663,84 +675,166 @@
       ${mineList.length ? mineList.map(expenseCard).join('') : `<div class="empty">${t('noPrivate')}</div>`}`;
   }
 
+  // ---------- 记一笔：3 步 ----------
   function editExpense(e, preset = {}) {
-    const d = e ? e.data : preset;
-    const fields = [
-      { name: 'title', label: t('title'), required: true, placeholder: t('expTitleHint') },
-      { name: 'amount', label: t('amount'), type: 'number', required: true },
-      { name: 'currency', label: t('currency'), type: 'select', default: 'VND', options: [{ value: 'VND', label: 'VND ₫' }, { value: 'MYR', label: 'MYR RM' }] },
-      { name: 'category', label: t('category'), type: 'select', default: 'food', options: Object.keys(EXP_CAT).map((k) => ({ value: k, label: EXP_CAT[k] + ' ' + t('c_' + k) })) },
-      { name: 'scope', label: t('scope'), type: 'select', default: d.private ? 'private' : 'group', options: [{ value: 'group', label: '👥 ' + t('scopeGroup') }, { value: 'private', label: '🔒 ' + t('scopePrivate') }] },
-      { name: 'paidBy', label: t('paidBy'), type: 'select', default: session.me, options: memberOpts() },
-      { name: 'splitAmong', label: t('splitAmong'), type: 'checks', default: members().map((m) => m.id), options: memberOpts() },
-      { name: 'mode', label: t('splitMode'), type: 'select', default: 'equal', options: [{ value: 'equal', label: '➗ ' + t('modeEqual') }, { value: 'claim', label: '🧾 ' + t('modeClaim') }] },
-      { name: 'receipt', label: '📷 ' + t('receipt'), type: 'photo' },
-      { name: 'date', label: t('date'), type: 'date', default: todayStr() },
-    ];
-    openForm({
-      title: e ? t('edit') : t('newExpense'),
-      values: { ...d, scope: d.private ? 'private' : 'group' },
-      fields,
-      onSave: (v) => {
-        const priv = v.scope === 'private';
-        if (!v.title || !(v.amount > 0) || (!priv && !v.splitAmong.length)) { toast('⚠️ ' + t('amount') + ' / ' + t('splitAmong')); return false; }
-        const file = v.receipt;
-        const out = { ...(e ? e.data : {}), title: v.title, amount: v.amount, currency: v.currency, category: v.category, date: v.date };
-        delete out.scope;
-        if (priv) Object.assign(out, { private: true, paidBy: session.me, splitAmong: [session.me], mode: 'equal' });
-        else Object.assign(out, { private: false, paidBy: v.paidBy, splitAmong: v.splitAmong, mode: v.mode });
-        mutate(async () => {
-          if (file) out.receipt = await uploadReceipt(file);
-          return e ? API.update(e.id, out) : API.add('expense', out);
-        });
-      },
-      onDelete: e && (() => mutate(() => API.remove(e.id))),
-    });
-    // 私人开销不用选谁付 / 谁分
-    const form = $('.sheet form') || $('.sheet');
-    const sync = () => {
-      const priv = form.querySelector('[name=scope]').value === 'private';
-      for (const n of ['paidBy', 'splitAmong', 'mode']) {
-        const el = form.querySelector(`[name=${n}]`); if (el) el.closest('.field').hidden = priv;
-      }
+    const src = e ? e.data : preset;
+    const draft = {
+      title: src.title || '', amount: Number(src.amount) > 0 ? src.amount : '', currency: src.currency || 'VND',
+      category: src.category || 'food', paidBy: src.paidBy || session.me,
+      splitAmong: src.splitAmong && src.splitAmong.length ? [...src.splitAmong] : members().map((m) => m.id),
+      mode: src.private ? 'private' : (src.mode || 'claim'), date: src.date || todayStr(),
+      receipt: src.receipt || null, file: null, modeTouched: !!e,
     };
-    form.querySelector('[name=scope]').onchange = sync; sync();
-    if (e) expenseDetail(e, $('.sheet'));
+    let step = 1;
+    const bg = document.createElement('div');
+    bg.className = 'sheet-bg';
+    document.body.appendChild(bg);
+    const close = () => bg.remove();
+    bg.addEventListener('click', (ev) => { if (ev.target === bg) close(); });
+    const people = (name, sel, multi) => `<div class="pick">${members().map((m) => `<button type="button" class="pk${(multi ? sel.includes(m.id) : sel === m.id) ? ' on' : ''}" data-${name}="${esc(m.id)}">${esc(m.name)}${m.id === session.me ? `（${t('you')}）` : ''}</button>`).join('')}</div>`;
+    const draw = () => {
+      const steps = `<div class="steps">${[1, 2, 3].map((i) => `<span class="${i === step ? 'on' : i < step ? 'done' : ''}">${i}</span>`).join('')}</div>`;
+      let body = '';
+      if (step === 1) {
+        body = `<h2>${e ? t('edit') : t('newExpense')} · ${t('step1')}</h2>
+          <div class="field"><label>${t('title')}</label><input name="title" value="${esc(draft.title)}" placeholder="${t('expTitleHint')}"></div>
+          <div class="field"><label>${t('amount')}</label><div class="row" style="gap:8px">
+            <input name="amount" inputmode="decimal" value="${esc(draft.amount)}" placeholder="0" style="flex:1">
+            <div class="seg small" style="margin:0;width:120px">${['VND', 'MYR'].map((c) => `<button type="button" data-cur="${c}" class="${draft.currency === c ? 'on' : ''}">${c === 'VND' ? '₫' : 'RM'}</button>`).join('')}</div></div></div>
+          <div class="field"><label>${t('category')}</label><div class="cats">${Object.keys(EXP_CAT).map((k) => `<button type="button" data-cat="${k}" class="${draft.category === k ? 'on' : ''}"><span>${EXP_CAT[k]}</span>${t('c_' + k)}</button>`).join('')}</div></div>
+          <div class="field"><label>📷 ${t('receipt')}</label>
+            <label class="photo-pick">${draft.file ? '✓ ' + esc(draft.file.name) : draft.receipt ? `<img class="thumb" data-photo="${esc(draft.receipt)}" alt=""> ${t('changePhoto')}` : t('addPhoto')}<input type="file" name="file" accept="image/*" hidden></label></div>`;
+      } else if (step === 2) {
+        body = `<h2>${t('step2')}</h2>
+          <div class="field"><label>💳 ${t('paidBy')}</label>${people('payer', draft.paidBy, false)}</div>
+          <div class="field"><label>👥 ${t('withWho')}</label>${people('with', draft.splitAmong, true)}</div>
+          <div class="field"><label>${t('date')}</label><input name="date" type="date" value="${esc(draft.date)}"></div>`;
+      } else {
+        const n = draft.splitAmong.length || 1;
+        const each = Number(draft.amount) / n;
+        body = `<h2>${t('step3')}</h2>
+          <div class="modes">
+            <button type="button" data-mode="equal" class="${draft.mode === 'equal' ? 'on' : ''}"><b>➗ ${t('modeEqual')}</b><span>${t('equalHint', { n, x: fmtMoney(each, draft.currency) })}</span></button>
+            <button type="button" data-mode="claim" class="${draft.mode === 'claim' ? 'on' : ''}"><b>🧾 ${t('modeClaimShort')}</b><span>${t('claimHint')}</span></button>
+            <button type="button" data-mode="private" class="${draft.mode === 'private' ? 'on' : ''}"><b>🔒 ${t('privateTag')}</b><span>${t('privateHint')}</span></button>
+          </div>`;
+      }
+      bg.innerHTML = `<div class="sheet">${steps}${body}
+        <div class="actions">
+          ${step > 1 ? `<button type="button" class="btn ghost" data-nav="back">← ${t('back')}</button>` : `<button type="button" class="btn ghost" data-nav="cancel">${t('cancel')}</button>`}
+          <button type="button" class="btn primary" data-nav="next">${step < 3 ? t('next') + ' →' : '✓ ' + t('save')}</button>
+        </div></div>`;
+      hydratePhotos(bg);
+      const $b = (s) => bg.querySelector(s);
+      const grab = () => {
+        if ($b('[name=title]')) draft.title = $b('[name=title]').value.trim();
+        if ($b('[name=amount]')) draft.amount = $b('[name=amount]').value.replace(/[,\s]/g, '');
+        if ($b('[name=date]')) draft.date = $b('[name=date]').value || todayStr();
+      };
+      bg.querySelectorAll('[data-cur]').forEach((b) => b.onclick = () => { grab(); draft.currency = b.dataset.cur; draw(); });
+      bg.querySelectorAll('[data-cat]').forEach((b) => b.onclick = () => {
+        grab(); draft.category = b.dataset.cat;
+        if (!draft.modeTouched) draft.mode = draft.category === 'food' ? 'claim' : 'equal'; // 吃饭建议各点各的，其他建议平分
+        draw();
+      });
+      const fileIn = $b('[name=file]');
+      if (fileIn) fileIn.onchange = () => { grab(); draft.file = fileIn.files[0] || null; draw(); };
+      bg.querySelectorAll('[data-payer]').forEach((b) => b.onclick = () => { grab(); draft.paidBy = b.dataset.payer; draw(); });
+      bg.querySelectorAll('[data-with]').forEach((b) => b.onclick = () => {
+        grab(); const id = b.dataset.with;
+        draft.splitAmong = draft.splitAmong.includes(id) ? draft.splitAmong.filter((x) => x !== id) : [...draft.splitAmong, id];
+        draw();
+      });
+      bg.querySelectorAll('[data-mode]').forEach((b) => b.onclick = () => { draft.mode = b.dataset.mode; draft.modeTouched = true; draw(); });
+      $b('[data-nav=next]').onclick = () => {
+        grab();
+        if (step === 1) {
+          if (!draft.title) return toast('⚠️ ' + t('needTitle'));
+          if (!(Number(draft.amount) > 0)) return toast('⚠️ ' + t('needAmount'));
+          step = 2; return draw();
+        }
+        if (step === 2) {
+          if (!draft.splitAmong.length) return toast('⚠️ ' + t('needPeople'));
+          step = 3; return draw();
+        }
+        save();
+      };
+      const back = $b('[data-nav=back]');
+      if (back) back.onclick = () => { grab(); step--; draw(); };
+      const cancel = $b('[data-nav=cancel]');
+      if (cancel) cancel.onclick = close;
+      const first = $b('[name=title]');
+      if (first && !draft.title) setTimeout(() => first.focus(), 200);
+    };
+    const save = () => {
+      const priv = draft.mode === 'private';
+      const out = { ...(e ? e.data : {}), title: draft.title, amount: Number(draft.amount), currency: draft.currency, category: draft.category, date: draft.date };
+      if (priv) Object.assign(out, { private: true, paidBy: session.me, splitAmong: [session.me], mode: 'equal' });
+      else Object.assign(out, { private: false, paidBy: draft.paidBy, splitAmong: draft.splitAmong, mode: draft.mode });
+      close();
+      mutate(async () => {
+        if (draft.file) out.receipt = await uploadReceipt(draft.file);
+        return e ? API.update(e.id, out) : API.add('expense', out);
+      });
+    };
+    draw();
   }
 
-  // 账单详情：单据、每个人认领了多少、最后每人付多少
-  function expenseDetail(e, sheet) {
+  // ---------- 账单详情：先看，再决定要不要编辑 ----------
+  function viewExpense(e) {
     const info = shareInfo(e);
     const d = e.data;
-    const box = document.createElement('div');
-    box.style.marginTop = '16px';
     const cur = d.currency;
-    box.innerHTML = `
+    const n = Object.keys(info.shares).length || 1;
+    const bg = document.createElement('div');
+    bg.className = 'sheet-bg';
+    bg.innerHTML = `<div class="sheet">
+      <div class="row"><h2 class="grow" style="margin:0">${esc(d.title)}</h2><button type="button" class="iconbtn dark" data-x="close">✕</button></div>
+      <div class="detail-amt">${fmtMoney(d.amount, cur)} ${cur === 'VND' ? `<span class="sub">≈ ${rm(toMYR(d.amount, 'VND'))}</span>` : ''}</div>
+      <div class="kv">
+        <div><span>${t('category')}</span><b>${EXP_CAT[d.category] || '⭐'} ${t('c_' + (d.category || 'other'))}</b></div>
+        <div><span>${t('splitMode')}</span><b>${d.private ? '🔒 ' + t('privateTag') : d.mode === 'claim' ? '🧾 ' + t('modeClaimShort') : '➗ ' + t('modeEqual') + ' · ' + t('nPeople', { n })}</b></div>
+        ${d.private ? '' : `<div><span>${t('paidBy')}</span><b>💳 ${esc(memberName(d.paidBy))}</b></div>`}
+        <div><span>${t('date')}</span><b>${esc(fmtDate(d.date))}</b></div>
+      </div>
       ${d.receipt ? `<img class="receipt-big" data-photo="${d.receipt}" data-zoom="${d.receipt}" alt="">` : ''}
       ${d.private ? '' : `<div class="section-h">${t('whoPays')}</div><div class="card">
         ${Object.entries(info.shares).map(([id, v]) => {
           const c = (d.claims || {})[id];
-          return `<div class="settle"><b>${esc(memberName(id))}</b>
+          return `<div class="settle"><b>${esc(memberName(id))}${id === session.me ? `（${t('you')}）` : ''}</b>
             <span class="grow sub">${d.mode === 'claim' ? (c ? `${tw('ate', e)} ${esc(c.expr || fmtMoney(c.amount, cur))}` : '⏳ ' + t('notYet')) : ''}</span>
             <span class="amt">${fmtMoney(v, cur)}</span>
             ${id === session.me && c ? `<button type="button" class="smallbtn" data-unclaim>✕</button>` : ''}</div>`;
         }).join('')}
-        ${(d.shared || []).map((s) => `<div class="settle"><span>${(d.category || 'food') === 'food' ? '🍽️' : '👥'}</span><span class="grow sub">${tw('sharedDish', e)} ${esc(s.expr || '')}（${esc(memberName(s.by))}）</span>
-            <span class="amt">${fmtMoney(s.amount, cur)}</span>
-            <button type="button" class="smallbtn" data-unshare="${esc(s.id)}">✕</button></div>`).join('')}
-        ${d.mode === 'claim' && info.complete && info.factor ? `<div class="sub" style="margin-top:6px">${t('factorHint', { f: ((info.factor - 1) * 100).toFixed(1) })}</div>` : ''}
-        ${d.mode === 'claim' && !info.complete ? `<div class="sub" style="margin-top:6px">* ${t('tempHint')}</div>` : ''}
-      </div>
-      ${d.mode === 'claim' && (d.splitAmong || []).includes(session.me) ? `<button type="button" class="btn primary" style="width:100%" data-claim-one>🧮 ${t('claimMine')}</button>` : ''}`}`;
-    sheet.appendChild(box);
-    hydratePhotos(box);
-    const close = () => { const bg = $('.sheet-bg'); if (bg) bg.remove(); };
-    const one = box.querySelector('[data-claim-one]');
-    if (one) one.onclick = () => { close(); openClaim([e.id]); };
-    const un = box.querySelector('[data-unclaim]');
+        ${(d.shared || []).map((s) => `<div class="settle"><span>👥</span><span class="grow sub">${tw('sharedDish', e)} ${esc(s.expr || '')}（${esc(memberName(s.by))}）</span>
+            <span class="amt">${fmtMoney(s.amount, cur)}</span><button type="button" class="smallbtn" data-unshare="${esc(s.id)}">✕</button></div>`).join('')}
+        ${d.mode === 'claim' && info.complete && info.factor && Math.abs(info.factor - 1) > 0.0005 ? `<div class="sub" style="margin-top:6px">${t('factorHint', { f: ((info.factor - 1) * 100).toFixed(1) })}</div>` : ''}
+        ${d.mode === 'claim' && !info.complete ? `<div class="sub" style="margin-top:6px">${t('tempHint')}</div>` : ''}
+      </div>`}
+      <div class="actions" style="flex-wrap:wrap">
+        ${!d.private && d.mode === 'claim' && (d.splitAmong || []).includes(session.me) ? `<button type="button" class="btn primary" style="flex-basis:100%" data-x="claim">🧮 ${(d.claims || {})[session.me] ? t('changeMine') : t('claimMine')}</button>` : ''}
+        <button type="button" class="btn danger" data-x="del">🗑 ${t('del')}</button>
+        <button type="button" class="btn ghost" data-x="edit">✏️ ${t('edit')}</button>
+      </div></div>`;
+    document.body.appendChild(bg);
+    hydratePhotos(bg);
+    const close = () => bg.remove();
+    const $b = (s) => bg.querySelector(s);
+    bg.addEventListener('click', (ev) => { if (ev.target === bg) close(); });
+    $b('[data-x=close]').onclick = close;
+    $b('[data-x=edit]').onclick = () => { close(); editExpense(e); };
+    const del = $b('[data-x=del]');
+    del.onclick = () => {
+      if (del.dataset.armed) { close(); mutate(() => API.remove(e.id)); return; }
+      del.dataset.armed = '1'; del.textContent = t('confirmDel');
+      setTimeout(() => { del.dataset.armed = ''; del.textContent = '🗑 ' + t('del'); }, 3000);
+    };
+    const cl = $b('[data-x=claim]');
+    if (cl) cl.onclick = () => { close(); openClaim([e.id]); };
+    const un = $b('[data-unclaim]');
     if (un) un.onclick = () => { close(); mutate(() => API.claim(e.id, { remove: 'claim' })); };
-    box.querySelectorAll('[data-unshare]').forEach((b) => b.onclick = () => { close(); mutate(() => API.claim(e.id, { remove: b.dataset.unshare })); });
-    box.querySelectorAll('[data-zoom]').forEach((b) => b.onclick = () => openPhoto(b.dataset.zoom));
+    bg.querySelectorAll('[data-unshare]').forEach((b) => b.onclick = () => { close(); mutate(() => API.claim(e.id, { remove: b.dataset.unshare })); });
+    bg.querySelectorAll('[data-zoom]').forEach((b) => b.onclick = () => openPhoto(b.dataset.zoom));
   }
 
   function recordPayment(from, to, amount) {
@@ -1200,10 +1294,11 @@
       tab = b.dataset.tab; store.set('tab', tab); render(); window.scrollTo(0, 0);
       if (tab === 'plan') { const el = $('#today'); if (el) el.scrollIntoView({ block: 'start' }); }
     });
-    $('.fab').onclick = () => (cur.id === 'money' && moneyView === 'mine' ? editExpense(null, { private: true }) : cur.add());
+    $('.fab').onclick = () => (cur.id === 'money' && moneyTab === 'mine' ? editExpense(null, { private: true }) : cur.add());
     const dv = $('[data-devuser]');
     if (dv) dv.onchange = async () => { store.set('devUser', dv.value); if (await devAutoLogin(dv.value)) load(); };
-    app.querySelectorAll('[data-mview]').forEach((b) => b.onclick = () => { moneyView = b.dataset.mview; store.set('moneyView', moneyView); render(); });
+    app.querySelectorAll('[data-mtab]').forEach((b) => b.onclick = () => { moneyTab = b.dataset.mtab; store.set('moneyTab', moneyTab); render(); });
+    app.querySelectorAll('[data-view]').forEach((el) => el.onclick = () => { const it = S.items.find((i) => i.id === Number(el.dataset.view)); if (it) viewExpense(it); });
     const sa = $('[data-allsettle]');
     if (sa) sa.onclick = () => { showAllSettle = !showAllSettle; render(); };
     const ca = $('[data-claim-all]');
@@ -1220,7 +1315,7 @@
     $('[data-settings]').onclick = async () => { await load({ quiet: true }); if (session.token && !$('.sheet-bg')) openSettings(); };
     $('[data-lang]').onclick = () => { lang = lang === 'zh' ? 'en' : 'zh'; store.set('lang', lang); setSync(syncStatus.kind); render(); };
     const byId = (id) => S.items.find((i) => i.id === Number(id));
-    const editors = { plan: editPlan, money: editExpense, places: editPlace, list: editItem };
+    const editors = { plan: editPlan, money: viewExpense, places: editPlace, list: editItem };
     app.querySelectorAll('[data-edit]').forEach((el) => el.onclick = (e) => { if (e.target.closest('a')) return; editors[cur.id](byId(el.dataset.edit)); });
     app.querySelectorAll('[data-filter]').forEach((b) => b.onclick = () => { placeFilter = b.dataset.filter; render(); });
     app.querySelectorAll('[data-visit]').forEach((b) => b.onclick = () => {

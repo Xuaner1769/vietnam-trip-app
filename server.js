@@ -1,6 +1,7 @@
 // Vietnam Trip App — Express + Postgres backend
 // 越南旅行 App 后端：email + 密码注册登录，注册的人自动成为成员，第一个注册的是管理员
 const express = require('express');
+const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const seed = require('./seed');
@@ -75,8 +76,40 @@ async function initDb() {
           [names[i], `test${i + 1}@test.local`, hashPassword('test123'), i === 0]);
       }
       console.log('🧪 Test members: test1..5@test.local / test123');
+      await seedDevBills();
     }
   }
+}
+// 本地测试：几张带单据照片的测试账单（只在没有 DATABASE_URL 时）
+async function seedDevBills() {
+  const dir = path.join(__dirname, 'scripts', 'dev-receipts');
+  const photo = async (f) => {
+    try {
+      const b64 = fs.readFileSync(path.join(dir, f)).toString('base64');
+      return (await q('INSERT INTO photos (data, created_by) VALUES ($1, 1) RETURNING id', [`data:image/jpeg;base64,${b64}`])).rows[0].id;
+    } catch { return null; }
+  };
+  const all = ['u1', 'u2', 'u3', 'u4', 'u5'];
+  const c = (amount, expr) => ({ amount, expr: expr || String(amount) });
+  const bills = [
+    { kind: 'expense', data: { title: "Pizza 4P's 晚餐", amount: 952560, currency: 'VND', category: 'food', date: '2026-12-17', paidBy: 'u2',
+      splitAmong: ['u1', 'u2', 'u3', 'u4'], mode: 'claim', receipt: await photo('pizza.jpg'),
+      claims: { u2: c(220000), u3: c(310000), u4: c(145000) }, shared: [{ id: 's1', amount: 70000, expr: '70000', by: 'u2' }] } },
+    { kind: 'expense', data: { title: 'Grab 机场 → 酒店', amount: 200000, currency: 'VND', category: 'transport', date: '2026-12-17', paidBy: 'u1',
+      splitAmong: all, mode: 'equal', receipt: await photo('grab.jpg') } },
+    { kind: 'expense', data: { title: 'Vi NHA 68 海鲜火锅', amount: 1139400, currency: 'VND', category: 'food', date: '2026-12-19', paidBy: 'u3',
+      splitAmong: all, mode: 'claim', receipt: await photo('hotpot.jpg'),
+      claims: { u1: c(205000, '130000+50000+25000'), u2: c(155000), u3: c(155000), u4: c(195000), u5: c(155000) },
+      shared: [{ id: 's2', amount: 60000, expr: '60000', by: 'u3' }] } },
+    { kind: 'expense', data: { title: 'Sun World 缆车门票', amount: 3250000, currency: 'VND', category: 'ticket', date: '2026-12-21', paidBy: 'u1',
+      splitAmong: all, mode: 'equal', receipt: await photo('cablecar.jpg') } },
+    { kind: 'expense', data: { title: '夜市 T-shirt', amount: 250000, currency: 'VND', category: 'shopping', date: '2026-12-18', paidBy: 'u1',
+      splitAmong: ['u1'], mode: 'equal', private: true, owner: 'u1' } },
+    { kind: 'payment', data: { from: 'u4', to: 'u1', amount: 30, date: '2026-12-21', status: 'confirmed' } },
+    { kind: 'payment', data: { from: 'u3', to: 'u1', amount: 50, date: '2026-12-21', status: 'pending' } },
+  ];
+  for (const b of bills) await q('INSERT INTO items (kind, data, updated_by) VALUES ($1, $2, $3)', [b.kind, JSON.stringify(b.data), 'seed']);
+  console.log(`🧾 Test bills: ${bills.length}`);
 }
 const bump = () => q('UPDATE meta SET rev = rev + 1 WHERE id = 1');
 const getRev = async () => (await q('SELECT rev FROM meta WHERE id = 1')).rows[0].rev;

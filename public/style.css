@@ -184,3 +184,38 @@ main { padding: 12px 14px calc(var(--tabbar) + var(--safe-b) + 90px); max-width:
 .tags { display: flex; flex-wrap: wrap; gap: 4px; margin: 3px 0; }
 .tag { font-size: 12px; padding: 1px 8px; border-radius: 999px; background: var(--bg); border: 1px solid var(--line); white-space: nowrap; }
 .linkbtn { display: block; margin: 6px auto 0; border: 0; background: none; color: var(--muted); font-size: 13px; text-decoration: underline; }
+
+/* ---- 分账重做 ---- */
+.status { background: linear-gradient(135deg, var(--red), #8f0b21); color: #fff; border-radius: var(--radius); padding: 14px; margin-bottom: 12px; }
+.st-row { display: flex; align-items: baseline; gap: 8px; padding: 4px 0; }
+.st-row span:first-child { flex: 1; font-size: 14px; opacity: .9; }
+.st-row b { font-size: 22px; font-variant-numeric: tabular-nums; }
+.st-row .sub { color: rgba(255,255,255,.75); min-width: 70px; text-align: right; }
+.status b.neg, .status b.pos { color: #fff; }
+.todo { display: block; width: 100%; margin-top: 8px; text-align: left; border: 0; border-radius: 10px; padding: 10px 12px; background: var(--gold); color: #1d1d1f; font-weight: 700; font-size: 14px; }
+.center { text-align: center; padding: 6px; }
+.bill .title { font-weight: 700; }
+.bill-foot { display: flex; justify-content: space-between; gap: 8px; margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line); font-size: 13px; color: var(--muted); }
+.bill-foot b { color: var(--text); }
+.steps { display: flex; justify-content: center; gap: 8px; margin-bottom: 8px; }
+.steps span { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 700; background: var(--line); color: var(--muted); }
+.steps span.on { background: var(--red); color: #fff; }
+.steps span.done { background: var(--green); color: #fff; }
+.cats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.cats button { border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 12px; padding: 10px 4px; font-size: 13px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.cats button span { font-size: 22px; }
+.cats button.on, .pk.on { border-color: var(--red); background: var(--red); color: #fff; }
+.pick { display: flex; flex-wrap: wrap; gap: 8px; }
+.pk { border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 20px; padding: 8px 14px; font-size: 14px; }
+.modes { display: grid; gap: 10px; }
+.modes button { text-align: left; border: 2px solid var(--line); background: var(--card); color: var(--text); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 4px; }
+.modes button b { font-size: 16px; }
+.modes button span { font-size: 13px; color: var(--muted); }
+.modes button.on { border-color: var(--red); background: var(--red-soft, #fdecef); }
+.photo-pick { display: flex; align-items: center; gap: 10px; border: 2px dashed var(--line); border-radius: 12px; padding: 12px; color: var(--muted); font-size: 14px; cursor: pointer; }
+.kv { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 4px 12px; margin: 10px 0; }
+.kv div { display: flex; justify-content: space-between; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.kv div:last-child { border-bottom: 0; }
+.kv span { color: var(--muted); }
+.detail-amt { font-size: 28px; font-weight: 800; margin: 6px 0; font-variant-numeric: tabular-nums; }
+.iconbtn.dark { color: var(--text); background: var(--line); border: 0; border-radius: 50%; width: 32px; height: 32px; }
