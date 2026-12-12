@@ -511,22 +511,28 @@
     }
     return { bal, total };
   }
-  function settlements(bal) {
-    const cred = [], debt = [];
-    for (const [id, v] of Object.entries(bal)) {
-      if (v > 0.005) cred.push({ id, v }); else if (v < -0.005) debt.push({ id, v: -v });
+  // 谁付的就还给谁：每笔账单里，没付钱的人欠付钱的人；同一对人互相欠的会抵消
+  function settlements() {
+    const ids = new Set(members().map((m) => m.id));
+    const owe = {}; // owe[from|to] = MYR
+    const add = (from, to, v) => { if (from === to || !ids.has(from) || !ids.has(to)) return; owe[from + '|' + to] = (owe[from + '|' + to] || 0) + v; };
+    for (const e of groupExpenses()) {
+      if (!(Number(e.data.amount) > 0)) continue;
+      for (const [id, v] of Object.entries(shareInfo(e).shares)) add(id, e.data.paidBy, toMYR(v, e.data.currency));
     }
-    cred.sort((a, b) => b.v - a.v); debt.sort((a, b) => b.v - a.v);
-    const out = [];
-    let i = 0, j = 0;
-    while (i < debt.length && j < cred.length) {
-      const x = Math.min(debt[i].v, cred[j].v);
-      if (x >= 0.01) out.push({ from: debt[i].id, to: cred[j].id, amt: x });
-      debt[i].v -= x; cred[j].v -= x;
-      if (debt[i].v < 0.005) i++;
-      if (cred[j].v < 0.005) j++;
+    for (const p of payments()) {
+      if (p.data.status === 'confirmed') add(p.data.to, p.data.from, Number(p.data.amount) || 0);
     }
-    return out;
+    const out = [], seen = new Set();
+    for (const key of Object.keys(owe)) {
+      const [a, b] = key.split('|');
+      const pair = [a, b].sort().join('|');
+      if (seen.has(pair)) continue; seen.add(pair);
+      const net = (owe[a + '|' + b] || 0) - (owe[b + '|' + a] || 0);
+      if (net >= 0.01) out.push({ from: a, to: b, amt: net });
+      else if (net <= -0.01) out.push({ from: b, to: a, amt: -net });
+    }
+    return out.sort((x, y) => y.amt - x.amt);
   }
   const both = (myr) => `${rm(myr)} <span class="sub">≈ ${vnd(myr * rate())}</span>`;
 
@@ -542,7 +548,7 @@
     const { bal, total } = balances();
     let mine = bal[session.me] || 0;
     if (Math.abs(mine) < 0.005) mine = 0; // 不到 1 仙当成 0，不显示 −RM 0.00
-    const st = settlements(bal);
+    const st = settlements();
     const pend = payments().filter((p) => p.data.status === 'pending');
     const toClaim = needsMyClaim();
     const waiting = groupExpenses().filter((e) => e.data.mode === 'claim' && !shareInfo(e).complete);
@@ -1077,7 +1083,7 @@
           (e.data.splitAmong || []).map(name).join(', '), (myr / n).toFixed(2)]);
       }
       rows.push([], ['Settle up 结算', '', '', '', 'MYR']);
-      for (const st of settlements(balances().bal)) rows.push([`${name(st.from)} → ${name(st.to)}`, '', '', '', st.amt.toFixed(2)]);
+      for (const st of settlements()) rows.push([`${name(st.from)} → ${name(st.to)}`, '', '', '', st.amt.toFixed(2)]);
       rows.push([], [`Rate 汇率: 1 MYR = ${rate()} VND`]);
       download(`vietnam-trip-expenses-${day}.csv`, '\ufeff' + rows.map((r) => r.map(cell).join(',')).join('\r\n'), 'text/csv');
     } catch { toast(t('failed')); }
